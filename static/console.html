@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NDR Rescue · Ops console</title>
+<style>
+  :root { --ink:#1b1f24; --muted:#5f6b76; --line:#e3e7eb; --bg:#f6f7f9; --card:#fff; --accent:#0b6e4f; --warn:#b54708; --bad:#b42318; --info:#175cd3; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:16px; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0; } header .sp { flex:1; }
+  button, select, input { font:inherit; }
+  button { border:1px solid var(--line); background:var(--card); border-radius:6px; padding:6px 12px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.danger { color:var(--bad); }
+  .metrics { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px,1fr)); gap:10px; padding:14px 20px; }
+  .tile { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
+  .tile b { display:block; font-size:22px; font-variant-numeric:tabular-nums; }
+  .tile span { color:var(--muted); font-size:12px; }
+  main { display:grid; grid-template-columns:minmax(380px, 44%) 1fr; gap:14px; padding:0 20px 20px; height:calc(100vh - 210px); min-height:420px; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; min-height:0; }
+  .filters { display:flex; flex-wrap:wrap; gap:6px; padding:10px; border-bottom:1px solid var(--line); }
+  .filters select, .filters input { padding:5px 6px; border:1px solid var(--line); border-radius:6px; background:#fff; }
+  .list { overflow-y:auto; flex:1; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  th { position:sticky; top:0; background:#fafbfc; font-size:12px; color:var(--muted); font-weight:600; }
+  tr.row { cursor:pointer; } tr.row:hover { background:#f3f6f9; } tr.sel { background:#e8f3ee !important; }
+  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef1f4; }
+  .s-open { background:#e0ecff; color:var(--info); } .s-resolved { background:#dcf3e6; color:var(--accent); }
+  .s-needs_ops { background:#fff1e0; color:var(--warn); } .s-human { background:#f0e6ff; color:#6b2bd9; }
+  .s-closed, .s-opted_out { background:#f2f2f2; color:#555; }
+  .detail { overflow-y:auto; padding:14px 16px; flex:1; }
+  .empty { color:var(--muted); padding:40px; text-align:center; }
+  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-size:13px; margin-bottom:12px; }
+  .kv dt { color:var(--muted); }
+  .cols { display:grid; grid-template-columns:1.2fr 1fr; gap:14px; }
+  h3 { font-size:13px; margin:12px 0 6px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .chat { background:#efeae2; border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:5px; max-height:46vh; overflow-y:auto; }
+  .m { max-width:88%; padding:6px 9px; border-radius:7px; white-space:pre-wrap; font-size:13px; }
+  .m.customer { align-self:flex-end; background:#d9fdd3; } .m.agent { background:#fff; } .m.ops { background:#e3ecff; }
+  .m small { display:block; color:var(--muted); font-size:11px; }
+  .tl { list-style:none; padding:0; margin:0; font-size:12px; }
+  .tl li { border-left:2px solid var(--line); padding:2px 0 8px 10px; position:relative; }
+  .tl li::before { content:""; position:absolute; left:-5px; top:6px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
+  .tl code { color:var(--muted); word-break:break-all; white-space:normal; }
+  .actions { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; align-items:center; }
+  .send { display:flex; gap:6px; margin-top:8px; } .send input { flex:1; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
+  .toast { position:fixed; bottom:16px; right:16px; background:#1b1f24; color:#fff; padding:8px 14px; border-radius:6px; opacity:0; transition:opacity .2s; }
+  .toast.on { opacity:1; }
+  @media (max-width: 1100px) { main { grid-template-columns:1fr; height:auto; } .list { max-height:40vh; } .cols { grid-template-columns:1fr; } }
+  dialog { border:1px solid var(--line); border-radius:10px; padding:18px; } dialog label { display:block; margin:8px 0 2px; color:var(--muted); font-size:12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dellivery · NDR Rescue console</h1>
+  <span class="sp"></span>
+  <button onclick="newNdr()">+ Test NDR</button>
+  <button onclick="post('/api/ops/poll?pages=1').then(r=>toast('Polled TMS: '+r.started+' new'))">Poll TMS</button>
+  <button onclick="post('/api/ops/tick?force=true').then(r=>toast(`Reminders ${r.reminders_sent}, to ops ${r.handed_to_ops}`))" title="Run the no-reply timers now">Run reminders now</button>
+</header>
+<section class="metrics" id="metrics"></section>
+<main>
+  <div class="panel">
+    <div class="filters">
+      <select id="f-status"><option value="">All statuses</option><option>open</option><option>needs_ops</option><option>human</option><option>resolved</option><option>closed</option><option>opted_out</option></select>
+      <select id="f-reason"><option value="">All reasons</option><option>CUSTOMER_NOT_REACHABLE</option><option>ADDRESS_ISSUE</option><option>FUTURE_DELIVERY_REQUESTED</option><option>CUSTOMER_REFUSED</option><option>COD_NOT_READY</option></select>
+      <select id="f-language"><option value="">All languages</option><option>en</option><option>hinglish</option><option>hi</option><option>ta</option></select>
+      <input id="f-brand" placeholder="Brand" size="9"><input id="f-q" placeholder="AWB search" size="12">
+    </div>
+    <div class="list"><table><thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>Lang</th><th>Status</th><th>Outcome</th><th>Last activity</th></tr></thead><tbody id="rows"></tbody></table></div>
+  </div>
+  <div class="panel"><div class="detail" id="detail"><div class="empty">Select a conversation</div></div></div>
+</main>
+<dialog id="dlg">
+  <form method="dialog" id="dlgform">
+    <b id="dlg-title"></b><div id="dlg-body"></div>
+    <div class="actions" style="margin-top:14px"><button value="cancel">Cancel</button><button class="primary" value="ok" id="dlg-ok">Save to TMS</button></div>
+  </form>
+</dialog>
+<div class="toast" id="toast"></div>
+<script>
+let selected = null;
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const headers = () => ({"content-type":"application/json", ...(localStorage.opsToken ? {"x-ops-token": localStorage.opsToken} : {})});
+async function get(u) { const r = await fetch(u, {headers: headers()}); if (r.status === 401) { localStorage.opsToken = prompt("Ops token") || ""; } return r.json(); }
+async function post(u, body = {}) { const r = await fetch(u, {method:"POST", headers: headers(), body: JSON.stringify(body)}); const d = await r.json(); if (!r.ok) { toast(d.detail || "Failed"); throw d; } return d; }
+function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 2500); }
+const who = () => localStorage.opsName || (localStorage.opsName = prompt("Your name (for the audit trail)") || "ops");
+const ago = s => { if (!s) return ""; const m = Math.round((Date.now() - new Date(s)) / 60000); return m < 1 ? "now" : m < 60 ? m + "m ago" : Math.round(m/60) + "h ago"; };
+
+async function loadMetrics() {
+  const m = await get("/api/ops/metrics");
+  const tiles = [["Contacted", m.contacted], ["Replied", m.replied], ["Resolved", m.resolved], ["Rescued", m.rescued],
+    ["Rescued %", m.rescued_pct + "%"], ["Median time to resolve", m.median_minutes_to_resolve == null ? "–" : m.median_minutes_to_resolve + " min"],
+    ["RTO confirmed", m.rto_confirmed], ["Needs ops", m.needs_ops], ["Opted out", m.opted_out],
+    ["Cost / rescued", m.cost.per_rescued_inr == null ? "–" : "₹" + m.cost.per_rescued_inr]];
+  $("metrics").innerHTML = tiles.map(([k, v]) => `<div class="tile"><b>${esc(v)}</b><span>${k}</span></div>`).join("");
+}
+async function loadList() {
+  const p = new URLSearchParams({status:$("f-status").value, reason:$("f-reason").value, language:$("f-language").value, brand:$("f-brand").value, q:$("f-q").value});
+  const rows = await get("/api/ops/conversations?" + p);
+  $("rows").innerHTML = rows.map(r => `<tr class="row ${r.id === selected ? "sel" : ""}" onclick="openConv('${r.id}')">
+    <td>${esc(r.awb)}</td><td>${esc(r.brand)}</td><td>${esc((r.reason_code||"").replaceAll("_"," ").toLowerCase())}</td><td>${esc(r.language)}</td>
+    <td><span class="pill s-${r.status}">${esc(r.status.replace("_"," "))}</span></td><td>${esc(r.outcome || "")}</td>
+    <td>${ago(r.last_customer_at || r.last_agent_at || r.created_at)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">No conversations yet. Click “+ Test NDR”.</td></tr>`;
+}
+async function openConv(id) { selected = id; await renderDetail(); loadList(); }
+async function renderDetail() {
+  if (!selected) return;
+  const d = await get("/api/ops/conversations/" + selected);
+  const human = d.status === "human";
+  $("detail").innerHTML = `
+    <div class="actions"><b style="font-size:16px">${esc(d.awb)}</b> <span class="pill s-${d.status}">${esc(d.status.replace("_"," "))}</span>
+      <span class="sp" style="flex:1"></span>
+      <a href="/chat/${d.id}" target="_blank">Customer view ↗</a>
+      ${human ? `<button onclick="release()">Hand back to bot</button>` : (d.status === "opted_out" ? "" : `<button class="primary" onclick="takeover()">Take over</button>`)}
+    </div>
+    <dl class="kv"><dt>Customer</dt><dd>${esc(d.customer_name)} · ${esc(d.phone_masked)} · ${esc(d.city)}</dd>
+      <dt>Brand / reason</dt><dd>${esc(d.brand)} · ${esc(d.reason_code)}</dd>
+      <dt>Language</dt><dd>${esc(d.language)}</dd><dt>Agent state</dt><dd>${esc(d.state)} ${Object.keys(d.pending).length ? "<code>" + esc(JSON.stringify(d.pending)) + "</code>" : ""}</dd>
+      <dt>Outcome</dt><dd>${esc(d.outcome || "–")} ${d.close_reason ? "(" + esc(d.close_reason) + ")" : ""} ${d.takeover_by ? "· with " + esc(d.takeover_by) : ""}</dd></dl>
+    <div class="cols"><div>
+      <h3>Conversation</h3>
+      <div class="chat" id="chatbox">${d.messages.map(m => `<div class="m ${m.sender}"><small>${m.sender} · ${esc(m.at.slice(11,16))}</small>${esc(m.text)}</div>`).join("")}</div>
+      ${human ? `<form class="send" onsubmit="send(event)"><input id="opsmsg" placeholder="Reply as ${esc(localStorage.opsName || "ops")}…"><button class="primary">Send</button></form>
+        <div class="actions"><span style="color:var(--muted)">Write to TMS:</span><button onclick="actReattempt()">Re-attempt</button><button onclick="actAddress()">Address</button><button onclick="act('prepaid',{mode:'prepaid'})">Prepaid</button><button class="danger" onclick="actRto()">Confirm RTO</button></div>` : ""}
+    </div><div>
+      <h3>Shipment timeline</h3>
+      <ul class="tl">${d.timeline.map(e => `<li><b>${esc(e.type)}</b> · ${esc(e.at.slice(5,16).replace("T"," "))}${e.detail ? `<br><code>${esc(e.detail)}</code>` : ""}</li>`).join("")}</ul>
+    </div></div>`;
+  const cb = $("chatbox"); if (cb) cb.scrollTop = cb.scrollHeight;
+}
+async function takeover() { await post(`/api/ops/conversations/${selected}/takeover`, {who: who()}); renderDetail(); loadList(); }
+async function release() { await post(`/api/ops/conversations/${selected}/release`); renderDetail(); loadList(); }
+async function send(e) { e.preventDefault(); const t = $("opsmsg").value.trim(); if (!t) return; await post(`/api/ops/conversations/${selected}/messages`, {text:t, who:who()}); renderDetail(); }
+async function act(action, payload) { await post(`/api/ops/conversations/${selected}/actions`, {action, payload, who: who()}); toast("Written to TMS"); renderDetail(); loadList(); loadMetrics(); }
+function dialog(title, html, onOk) {
+  $("dlg-title").textContent = title; $("dlg-body").innerHTML = html; const dl = $("dlg");
+  dl.onclose = () => { if (dl.returnValue === "ok") onOk(); }; dl.showModal();
+}
+function actReattempt() {
+  const d = new Date(Date.now() + 864e5).toISOString().slice(0,10);
+  dialog("Schedule re-attempt", `<label>Date (today to +3 days, no Sunday)</label><input type="date" id="ra-d" value="${d}"><label>Slot</label><select id="ra-s"><option>morning</option><option>afternoon</option><option>evening</option></select>`,
+    () => act("reattempt", {date:$("ra-d").value, slot:$("ra-s").value, note:"Scheduled by ops desk"}));
+}
+function actAddress() {
+  dialog("Update address", `<label>House / street</label><input id="ad-l" size="34"><label>Landmark</label><input id="ad-m" size="34"><label>City</label><input id="ad-c"><label>Pincode</label><input id="ad-p" maxlength="6">`,
+    () => act("address_update", {line1:$("ad-l").value, landmark:$("ad-m").value, city:$("ad-c").value, pincode:$("ad-p").value}));
+}
+function actRto() { if (confirm("Confirm return to origin? The courier will not re-attempt.")) act("rto", {reason:"Confirmed by ops desk"}); }
+function newNdr() {
+  dialog("Create a test NDR in the TMS sandbox", `<label>Failure reason</label><select id="n-r"><option>CUSTOMER_NOT_REACHABLE</option><option>ADDRESS_ISSUE</option><option>FUTURE_DELIVERY_REQUESTED</option><option>CUSTOMER_REFUSED</option><option>COD_NOT_READY</option></select>
+    <label>Customer language</label><select id="n-l"><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select><label>Customer name</label><input id="n-n" value="Test Customer">`,
+    async () => { const r = await post("/api/demo/ndr", {reason_code:$("n-r").value, language:$("n-l").value, customer_name:$("n-n").value});
+      window.open("/chat/" + r.conversation_id, "_blank"); openConv(r.conversation_id); });
+  $("dlg-ok").textContent = "Create";
+  $("dlg").addEventListener("close", () => $("dlg-ok").textContent = "Save to TMS", {once:true});
+}
+["f-status","f-reason","f-language"].forEach(id => $(id).onchange = loadList);
+["f-brand","f-q"].forEach(id => $(id).oninput = loadList);
+function tick() { loadMetrics(); loadList(); if (selected && !document.activeElement?.id?.startsWith("ops")) renderDetail(); }
+tick(); setInterval(tick, 4000);
+</script>
+</body>
+</html>

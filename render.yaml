@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: dellivery-ndr-rescue
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /healthz
+    envVars:
+      - key: EVAL_HOOKS_ENABLED
+        value: "1"
+      - key: PYTHON_VERSION
+        value: "3.11.9"
+      - key: TMS_API_KEY
+        sync: false

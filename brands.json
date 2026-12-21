@@ -1,0 +1,12 @@
+{
+  "_default": {"tone": "warm", "allowed_actions": ["reattempt", "address_update", "prepaid", "rto"],
+               "languages": ["en", "hinglish", "hi", "ta"]},
+  "Wakefit": {"tone": "formal"},
+  "boAt": {"tone": "casual"},
+  "Plum": {"tone": "warm"},
+  "Mamaearth": {"tone": "warm"},
+  "Bewakoof": {"tone": "casual"},
+  "Sugar Cosmetics": {"tone": "warm"},
+  "ExampleLuxe": {"tone": "formal", "note": "Example of a restricted brand: RTO and prepaid go to the ops desk.",
+                  "allowed_actions": ["reattempt", "address_update"], "languages": ["en", "hi"]}
+}

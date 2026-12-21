@@ -1,0 +1,53 @@
+# Dellivery NDR Rescue
+
+An AI agent that contacts customers whose cash-on-delivery order failed, in their language (English, Hinglish, Hindi, Tamil), on a WhatsApp-style chat. It fixes the problem (new slot, corrected address, switch to prepaid, or a confirmed return) and writes the result back to the Dellivery TMS, idempotently. An ops console lets the NDR desk watch every conversation and take one over.
+
+```
+TMS NDR feed ──poll (paginated) / webhook──▶ orchestrator (FastAPI)
+                                              │  rules NLU (+ optional masked LLM classifier)
+                                              │  state machine: collect → confirm → write
+         customer web chat  ◀──templates───────┤
+                                              ├──idempotent write-back──▶ TMS (reattempt / address / payment-mode / rto / opt-out)
+         ops console  ◀──timeline, metrics─────┘  SQLite: conversations, messages, events, outbox, opt-outs
+```
+
+## Run locally
+```powershell
+pip install -r requirements.txt
+$env:EVAL_HOOKS_ENABLED="1"; $env:TMS_API_KEY="<sandbox key>"; uvicorn app.main:app --port 8000
+```
+To get a sandbox key: `POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants {"name":"me"}`.
+Then open `/console`, click **+ Test NDR** and chat as the customer in the tab that opens.
+
+## Test hooks (enabled with `EVAL_HOOKS_ENABLED=1`)
+- `POST /api/eval/conversations` `{"awb","tms_api_key"}` → `{"conversation_id","messages":[{"text"}]}`
+- `POST /api/eval/conversations/{id}/messages` `{"text"}` → `{"messages":[{"text"}]}`, returned only after any TMS write-back has finished.
+
+## Requirements map
+| Req | Where |
+|---|---|
+| M1 discovery | [docs/discovery.md](docs/discovery.md) |
+| M2 TMS client | [app/tms.py](app/tms.py): sliding-window limiter, backoff + jitter, Retry-After, pagination, Idempotency-Key on every write. [app/agent.py](app/agent.py) `write_back`: key = hash(NDR id, action), outbox table, read-back after exhausted retries |
+| M3 agent | [app/agent.py](app/agent.py) state machine, [app/nlu.py](app/nlu.py) language/intent/date/address parsing, [app/i18n.py](app/i18n.py) replies in 4 languages and scripts. One reminder, then handover |
+| M4 write-back + timeline | `write_back` + `events` table; `GET /api/ops/shipments/{awb}/timeline` |
+| M5 console | [static/console.html](static/console.html): filters, conversation, takeover / hand back, manual TMS actions, metrics |
+| M6 safety | [app/pii.py](app/pii.py) masking for LLM and logs; template-only replies (tested for promise words); STOP → TMS opt-out + local phone-hash list |
+| G1 eval | [scripts/eval_harness.py](scripts/eval_harness.py) → [docs/eval_report.md](docs/eval_report.md) (accuracy + Rs per rescued) |
+| G2 brand config | [brands.json](brands.json): allowed actions and languages per brand (`tone` is stored but not yet used by the templates) |
+| Bonus | Pincode serviceability check before the address write; replies in Tamil and Hindi script |
+
+## Tests and eval
+```powershell
+python -m pytest -q
+python -m scripts.eval_harness --report docs/eval_report.md
+python -m scripts.eval_harness --fail-rate 0.2 --lose-rate 0.3
+```
+The harness replays all 300 sample conversations against an in-process fake TMS that injects 500s and *lost responses after successful writes*. It scores the TMS end state (right action, right fields, exactly one write) and also reports duplicate writes.
+
+## Deploy (Render)
+`render.yaml` is included: create a Web Service from this repo, set `TMS_API_KEY`, and keep `EVAL_HOOKS_ENABLED=1`. Health check: `/healthz`. SQLite on the free plan is wiped on redeploy, which is fine for the pilot demo; use Postgres for a real rollout.
+
+## Design choices
+- **Templates, not generated text.** The bot can't promise a refund it never wrote. The LLM (optional, `ANTHROPIC_API_KEY`) only classifies messages the rules miss, and sees masked text.
+- **Confirm before write.** Every outcome is read back and needs a YES, so a misunderstanding costs one message, not a courier trip.
+- **Idempotency by construction.** The key is derived from NDR id + action, never random, so retries, restarts and replayed requests all dedupe at the TMS. The bot books at most one re-attempt per NDR; changes after that go to the desk.
