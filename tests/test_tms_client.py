@@ -5,7 +5,7 @@ import httpx
 import pytest
 
 from app import config
-from app.tms import RateLimiter, TmsClient, TmsError
+from app.tms import RateLimiter, TmsClient, TmsError, background_calls
 from tests.conftest import ndr, no_sleep
 from tests.fake_tms import FakeTms
 
@@ -92,3 +92,24 @@ def test_rate_limiter_caps_requests_per_window():
             await rl.acquire()
         return time.monotonic() - t0
     assert asyncio.run(go()) >= 0.3
+
+
+def test_customer_calls_go_ahead_of_background_calls():
+    async def go():
+        rl = RateLimiter(6, per=0.6)
+
+        async def bulk():
+            with background_calls():
+                for _ in range(8):
+                    await rl.acquire()
+        task = asyncio.create_task(bulk())
+        await asyncio.sleep(0.05)
+        assert len(rl.calls) == 4 and not task.done()   # two thirds of 6, then it waits
+        t0 = time.monotonic()
+        await rl.acquire()
+        await rl.acquire()
+        waited = time.monotonic() - t0
+        assert len(rl.calls) == 6                       # the overall cap still holds
+        await task
+        return waited
+    assert asyncio.run(go()) < 0.2

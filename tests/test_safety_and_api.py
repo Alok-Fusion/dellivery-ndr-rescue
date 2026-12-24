@@ -54,3 +54,36 @@ def test_eval_hooks_off_by_default(monkeypatch):
     monkeypatch.setattr(config, "EVAL_HOOKS_ENABLED", False)
     db.connect(":memory:")
     assert TestClient(main.app).post("/api/eval/conversations", json={"awb": "x", "tms_api_key": "k"}).status_code == 404
+
+
+def test_poll_returns_at_once_and_runs_in_background(env, monkeypatch):
+    import asyncio
+    agent, tms = env
+    from app import main
+    monkeypatch.setattr(main, "agent", agent)
+    monkeypatch.setattr(main, "_poll_task", None)
+    monkeypatch.setattr(config, "TMS_API_KEY", "k")
+    for i in range(60, 65):
+        tms.add(ndr(i))
+
+    async def go():
+        first = await main.ops_poll(pages=1)
+        assert first["running"] and first["started"] == 0
+        task = main._poll_task
+        await main.ops_poll(pages=1)
+        assert main._poll_task is task                  # a second click joins the same check
+        await task
+        assert await main.ops_poll_status() == {"running": False, "started": 5, "error": None}
+        await main.ops_poll(pages=1)
+        await main._poll_task
+        assert (await main.ops_poll_status())["started"] == 0   # nothing opened twice
+
+        async def broken(*a, **k):
+            raise main.TmsError(503, "DOWN", "down")
+            yield
+        monkeypatch.setattr(type(agent.tms("k")), "iter_ndr", broken)
+        await main.ops_poll(pages=1)
+        await main._poll_task
+        s = await main.ops_poll_status()
+        assert s["error"] and not s["running"]
+    asyncio.run(go())

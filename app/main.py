@@ -16,7 +16,7 @@ from pydantic import BaseModel
 from . import config, db
 from .agent import RESCUE_OUTCOMES, Agent, WriteFailed
 from .pii import install_log_filter
-from .tms import TmsError
+from .tms import TmsError, background_calls
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 install_log_filter()
@@ -30,7 +30,7 @@ async def _background():
         try:
             await agent.tick()
             if config.POLL_ENABLED and config.TMS_API_KEY:
-                await poll_once()
+                start_poll()
         except Exception as e:   # keep the loop alive
             log.warning("background loop: %s", e)
         await asyncio.sleep(config.POLL_INTERVAL_S if config.POLL_ENABLED else 30)
@@ -42,6 +42,8 @@ async def lifespan(app: FastAPI):
     task = asyncio.create_task(_background())
     yield
     task.cancel()
+    if _poll_task:
+        _poll_task.cancel()
 
 
 app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
@@ -116,12 +118,31 @@ async def tms_webhook(request: Request):
 
 
 async def poll_once(max_pages: int | None = None) -> dict:
-    started = 0
-    async for ndr in agent.tms(config.TMS_API_KEY).iter_ndr("open", 50, max_pages or config.POLL_MAX_PAGES):
-        if not db.find_open_by_ndr(ndr["ndr_id"]):
-            await agent.start(ndr, config.TMS_API_KEY, source="poller")
-            started += 1
-    return {"started": started}
+    poll_state.update(running=True, started=0, error=None)
+    try:
+        with background_calls():
+            async for ndr in agent.tms(config.TMS_API_KEY).iter_ndr("open", 50, max_pages or config.POLL_MAX_PAGES):
+                if not db.find_open_by_ndr(ndr["ndr_id"]):
+                    await agent.start(ndr, config.TMS_API_KEY, source="poller")
+                    poll_state["started"] += 1
+    except Exception as e:
+        log.warning("TMS poll stopped: %s", e)
+        poll_state["error"] = "The TMS stopped answering before the check finished. Try again."
+    finally:
+        poll_state["running"] = False
+    return dict(poll_state)
+
+
+poll_state: dict = {"running": False, "started": 0, "error": None}
+_poll_task: asyncio.Task | None = None
+
+
+def start_poll(max_pages: int | None = None) -> None:
+    """Run one check in the background. A second request joins the check already running."""
+    global _poll_task
+    if _poll_task is None or _poll_task.done():
+        poll_state.update(running=True, started=0, error=None)
+        _poll_task = asyncio.create_task(poll_once(max_pages))
 
 
 # ------------------------------------------------------------------ ops API
@@ -229,7 +250,13 @@ async def ops_tick(force: bool = False):
 async def ops_poll(pages: int = 1):
     if not config.TMS_API_KEY:
         raise HTTPException(400, "TMS_API_KEY not set on the server")
-    return await poll_once(pages)
+    start_poll(pages)
+    return dict(poll_state)
+
+
+@app.get("/api/ops/poll", dependencies=[Depends(ops_auth)])
+async def ops_poll_status():
+    return dict(poll_state)
 
 
 class DemoNdr(BaseModel):

@@ -16,6 +16,8 @@ import logging
 import random
 import time
 from collections import deque
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Any, AsyncIterator
 
@@ -36,24 +38,43 @@ class TmsError(Exception):
         return self.status >= 500 or self.status in (0, 408, 429)
 
 
+_background: ContextVar[bool] = ContextVar("tms_background", default=False)
+
+
+@contextmanager
+def background_calls():
+    """TMS calls made inside this block leave part of the rate limit free for customer replies."""
+    token = _background.set(True)
+    try:
+        yield
+    finally:
+        _background.reset(token)
+
+
 class RateLimiter:
-    """Sliding-window limiter: at most `rate` acquisitions per `per` seconds."""
+    """Sliding-window limiter: at most `rate` acquisitions per `per` seconds.
+
+    Background callers stop at two thirds of the rate, so a customer's
+    confirmation never queues behind a bulk check of the TMS.
+    """
 
     def __init__(self, rate: int, per: float = 60.0):
         self.rate, self.per = rate, per
         self.calls: deque[float] = deque()
-        self.lock = asyncio.Lock()
 
     async def acquire(self) -> None:
-        async with self.lock:
-            while True:
-                now = time.monotonic()
-                while self.calls and now - self.calls[0] >= self.per:
-                    self.calls.popleft()
-                if len(self.calls) < self.rate:
-                    self.calls.append(now)
-                    return
-                await asyncio.sleep(self.per - (now - self.calls[0]) + 0.01)
+        limit = max(1, self.rate - self.rate // 3) if _background.get() else self.rate
+        # No lock: there is no await between the check and the append, and a
+        # waiting background call must not block a customer's call.
+        while True:
+            now = time.monotonic()
+            while self.calls and now - self.calls[0] >= self.per:
+                self.calls.popleft()
+            if len(self.calls) < limit:
+                self.calls.append(now)
+                return
+            # wait until enough calls have left the window to get under the limit
+            await asyncio.sleep(self.per - (now - self.calls[len(self.calls) - limit]) + 0.01)
 
 
 _limiters: dict[str, RateLimiter] = {}
