@@ -2,70 +2,71 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Dellivery chat</title>
+<title>Chat with Dellivery</title>
 <style>
-  :root { --bg:#efeae2; --head:#075e54; --me:#d9fdd3; --them:#fff; --ink:#111b21; --muted:#667781; }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.4 system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif; background:#d1d7db; color:var(--ink); }
-  .phone { max-width:480px; height:100vh; margin:0 auto; display:flex; flex-direction:column; background:var(--bg); }
-  header { background:var(--head); color:#fff; padding:12px 16px; display:flex; gap:12px; align-items:center; }
-  .avatar { width:38px; height:38px; border-radius:50%; background:#25d366; display:grid; place-items:center; font-weight:700; }
-  header small { opacity:.8; display:block; font-size:12px; }
-  #log { flex:1; overflow-y:auto; padding:12px 10px; display:flex; flex-direction:column; gap:6px; }
-  .msg { max-width:82%; padding:7px 10px 18px; border-radius:8px; position:relative; white-space:pre-wrap; word-wrap:break-word; box-shadow:0 1px .5px rgba(0,0,0,.13); }
-  .customer { align-self:flex-end; background:var(--me); }
-  .agent, .ops { align-self:flex-start; background:var(--them); }
-  .ops::before { content:"Dellivery team"; display:block; font-size:12px; font-weight:600; color:#1f7aec; }
-  .msg time { position:absolute; right:8px; bottom:3px; font-size:11px; color:var(--muted); }
-  .note { align-self:center; background:#fff8c5; font-size:12px; padding:4px 10px; border-radius:6px; color:#54656f; }
-  form { display:flex; gap:8px; padding:8px; background:#f0f2f5; }
-  input { flex:1; border:0; border-radius:20px; padding:11px 14px; font:inherit; }
-  button { border:0; border-radius:50%; width:44px; height:44px; background:#00a884; color:#fff; font-size:18px; cursor:pointer; }
-  button:disabled { opacity:.5; }
-  .typing { color:var(--muted); font-size:12px; padding:0 14px 4px; height:16px; }
+  :root { --shell:#f6b51e; --ink:#1d1a12; --ink-2:#5d584b; --ground:#e9e6dc; --them:#fff; --me:#d8f5cf; --blue:#1d4fa3; --red:#a8290f; }
+  * { box-sizing:border-box; }
+  html { color-scheme:light; } ::selection { background:var(--shell); color:var(--ink); }
+  body { margin:0; background:#d6d3c7; color:var(--ink); font:16px/1.45 "Segoe UI", system-ui, -apple-system, "Nirmala UI", "Noto Sans", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif; }
+  .app { max-width:520px; height:100vh; height:100dvh; margin:0 auto; display:flex; flex-direction:column; background:var(--ground); }
+  header { background:var(--shell); padding:11px 16px; display:flex; gap:12px; align-items:center; }
+  header h1 { font-size:17px; margin:0; } header p { margin:0; font-size:13px; }
+  #log { flex:1; overflow-y:auto; margin:0; padding:16px 12px; list-style:none; display:flex; flex-direction:column; gap:8px; scrollbar-color:#8b8a7d transparent; }
+  #log li { max-width:84%; padding:8px 12px 6px; border-radius:12px; background:var(--them); align-self:flex-start; box-shadow:0 1px 2px rgb(29 26 18 / .12); }
+  #log li.customer { align-self:flex-end; background:var(--me); }
+  #log p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; } #log a { color:var(--blue); text-underline-offset:3px; }
+  #log small { display:block; text-align:right; font-size:12px; color:var(--ink-2); } #log b { display:block; font-size:13px; color:#5c2e91; }
+  #log .failed small { color:var(--red); font-weight:600; }
+  #note { margin:0; padding:0 16px 8px; font-size:14px; color:var(--ink-2); min-height:28px; } #note.bad { color:var(--red); font-weight:600; }
+  form { display:flex; gap:8px; padding:10px 12px max(10px, env(safe-area-inset-bottom)); background:var(--them); }
+  input { flex:1; min-width:0; min-height:46px; border:1px solid #8b8a7d; border-radius:23px; padding:0 16px; font:inherit; color:inherit; } input::placeholder { color:var(--ink-2); opacity:1; }
+  button { flex:none; width:46px; height:46px; border:0; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center; cursor:pointer; transition:background-color .15s ease-out; } button:hover { background:#3b3627; } button:disabled { opacity:.55; cursor:default; }
+  :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+  .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 </style>
 </head>
 <body>
-<div class="phone">
-  <header><div class="avatar">D</div><div><b id="title">Dellivery</b><small id="sub">delivery assistant</small></div></header>
-  <div id="log" aria-live="polite"></div>
-  <div class="typing" id="typing"></div>
-  <form id="f"><input id="t" autocomplete="off" placeholder="Type a message (English, Hinglish, हिंदी, தமிழ்)"><button id="b" aria-label="Send">➤</button></form>
+<div class="app">
+  <header>
+    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3 20 7.2v9.6L12 21l-8-4.2V7.2z"/><path d="m4 7.2 8 4.3 8-4.3M12 11.5V21M8 5.1l8 4.3"/></svg>
+    <div><h1 id="title">Dellivery</h1><p id="sub">Loading your order</p></div>
+  </header>
+  <ol id="log" aria-live="polite" aria-label="Messages" tabindex="0"></ol>
+  <p id="note" role="status"></p>
+  <form id="f"><label class="vh" for="t">Message</label><input id="t" autocomplete="off" placeholder="Message, हिंदी, தமிழ்"><button id="b" aria-label="Send">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 12 20 4l-5 16-3.5-6.5z"/><path d="M11.5 13.5 20 4"/></svg></button></form>
 </div>
 <script>
-const cid = location.pathname.split("/").pop();
-const log = document.getElementById("log"), input = document.getElementById("t"), btn = document.getElementById("b");
-let shown = 0;
-const esc = s => s.replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
-const linkify = s => esc(s).replace(/https?:\/\/\S+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`);
-function render(msgs) {
-  for (const m of msgs.slice(shown)) {
-    const d = document.createElement("div");
-    d.className = "msg " + m.sender;
-    d.innerHTML = linkify(m.text) + `<time>${(m.at||"").slice(11,16)}</time>`;
-    log.appendChild(d);
-  }
-  if (msgs.length > shown) log.scrollTop = log.scrollHeight;
-  shown = msgs.length;
+const cid = location.pathname.split("/").pop(), $ = id => document.getElementById(id), log = $("log");
+let shown = 0, sending = false;
+/* text nodes only, so nothing a customer types can become markup */
+function bubble(m) {
+  const li = document.createElement("li"), p = document.createElement("p"), at = document.createElement("small"); li.className = m.sender;
+  if (m.sender === "ops") { const b = document.createElement("b"); b.textContent = "Dellivery team"; li.append(b); }
+  for (const part of m.text.split(/(https?:\/\/[^\s"'<>]+)/)) { if (/^https?:\/\//.test(part)) { const a = document.createElement("a"); a.href = part; a.target = "_blank"; a.rel = "noopener"; a.textContent = part; p.append(a); } else p.append(part); }
+  at.textContent = (m.at || "").slice(11,16); li.append(p, at); log.append(li); log.scrollTop = log.scrollHeight; return li;
 }
+function note(text, bad) { $("note").textContent = text; $("note").className = bad ? "bad" : ""; }
 async function refresh() {
-  const r = await fetch(`/api/chat/${cid}`);
-  if (!r.ok) { document.getElementById("sub").textContent = "conversation not found"; return; }
-  const d = await r.json();
-  document.getElementById("title").textContent = `${d.brand} · Dellivery`;
-  document.getElementById("sub").textContent = `AWB ${d.awb} · ${d.status.replace("_"," ")}`;
-  render(d.messages);
+  const r = await fetch("/api/chat/" + cid);
+  if (r.status === 404) { $("sub").textContent = "Chat not found"; note("This chat link isn't valid. Open the latest link you were sent.", true); $("t").disabled = $("b").disabled = true; return; }
+  if (!r.ok) throw new Error(); const d = await r.json();
+  $("title").textContent = d.brand + " delivery"; $("sub").textContent = "Dellivery, order " + d.awb;
+  d.messages.slice(shown).forEach(bubble); shown = d.messages.length;
+  if (d.status === "opted_out") note("Messages are stopped for this number.");
+  else if (d.status === "human") note("You're chatting with the Dellivery team."); else note("");
 }
-document.getElementById("f").onsubmit = async e => {
-  e.preventDefault();
-  const text = input.value.trim(); if (!text) return;
-  input.value = ""; btn.disabled = true;
-  render([...Array(shown).fill(null), {sender:"customer", text, at:new Date().toTimeString().slice(0,5).padStart(16)}].slice(0));
-  document.getElementById("typing").textContent = "typing…";
-  try { await fetch(`/api/chat/${cid}/messages`, {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({text})}); }
-  finally { document.getElementById("typing").textContent = ""; btn.disabled = false; input.focus(); shown = 0; log.innerHTML = ""; await refresh(); }
+$("f").onsubmit = async e => {
+  e.preventDefault(); const text = $("t").value.trim(); if (!text || sending) return;
+  sending = true; $("b").disabled = true; $("t").value = ""; log.querySelector(".failed")?.remove();
+  const mine = bubble({sender:"customer", text}); mine.querySelector("small").textContent = "Sending"; note("Dellivery is typing…");
+  try {
+    const r = await fetch(`/api/chat/${cid}/messages`, {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({text})}); if (!r.ok) throw new Error();
+    mine.remove(); await refresh();
+  } catch { if (mine.isConnected) { mine.classList.add("failed"); mine.querySelector("small").textContent = "Not sent"; $("t").value ||= text; } note("That didn't go through. Check your connection and send it again.", true); log.scrollTop = log.scrollHeight; }
+  sending = false; $("b").disabled = false; $("t").focus();
 };
-refresh(); setInterval(refresh, 3000);
+(async function loop() { if (!sending && !document.hidden) await refresh().catch(() => note("Can't reach Dellivery. Retrying…", true)); setTimeout(loop, 3000); })();
 </script>
 </body>
 </html>

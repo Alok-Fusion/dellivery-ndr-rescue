@@ -2,167 +2,260 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>NDR Rescue · Ops console</title>
+<title>NDR Rescue console · Dellivery</title>
 <style>
-  :root { --ink:#1b1f24; --muted:#5f6b76; --line:#e3e7eb; --bg:#f6f7f9; --card:#fff; --accent:#0b6e4f; --warn:#b54708; --bad:#b42318; --info:#175cd3; }
+  :root {
+    --shell:#f6b51e; --shell-deep:#dc9a00; --ink:#1d1a12; --ink-2:#5d584b; --ground:#edeeea; --surface:#fff; --sunk:#f6f6f2;
+    --line:#d9dad2; --line-strong:#8b8a7d; --pick:#fff2cc;
+    --blue:#1d4fa3; --blue-bg:#e3ecfb; --green:#17653c; --green-bg:#dcf1e4; --red:#a8290f; --red-bg:#fde6df;
+    --violet:#5c2e91; --violet-bg:#eee4f9; --grey-bg:#e9e9e3;
+  }
   * { box-sizing:border-box; }
-  body { margin:0; font:14px/1.45 system-ui, -apple-system, "Segoe UI", "Noto Sans", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif; color:var(--ink); background:var(--bg); }
-  header { display:flex; align-items:center; gap:16px; padding:12px 20px; background:var(--card); border-bottom:1px solid var(--line); }
-  header h1 { font-size:16px; margin:0; } header .sp { flex:1; }
-  button, select, input { font:inherit; }
-  button { border:1px solid var(--line); background:var(--card); border-radius:6px; padding:6px 12px; cursor:pointer; }
-  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
-  button.danger { color:var(--bad); }
-  .metrics { display:grid; grid-template-columns:repeat(auto-fit, minmax(130px,1fr)); gap:10px; padding:14px 20px; }
-  .tile { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:10px 12px; }
-  .tile b { display:block; font-size:22px; font-variant-numeric:tabular-nums; }
-  .tile span { color:var(--muted); font-size:12px; }
-  main { display:grid; grid-template-columns:minmax(380px, 44%) 1fr; gap:14px; padding:0 20px 20px; height:calc(100vh - 210px); min-height:420px; }
-  .panel { background:var(--card); border:1px solid var(--line); border-radius:8px; overflow:hidden; display:flex; flex-direction:column; min-height:0; }
-  .filters { display:flex; flex-wrap:wrap; gap:6px; padding:10px; border-bottom:1px solid var(--line); }
-  .filters select, .filters input { padding:5px 6px; border:1px solid var(--line); border-radius:6px; background:#fff; }
-  .list { overflow-y:auto; flex:1; }
-  table { width:100%; border-collapse:collapse; }
-  th, td { text-align:left; padding:7px 10px; border-bottom:1px solid var(--line); white-space:nowrap; }
-  th { position:sticky; top:0; background:#fafbfc; font-size:12px; color:var(--muted); font-weight:600; }
-  tr.row { cursor:pointer; } tr.row:hover { background:#f3f6f9; } tr.sel { background:#e8f3ee !important; }
-  .pill { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; background:#eef1f4; }
-  .s-open { background:#e0ecff; color:var(--info); } .s-resolved { background:#dcf3e6; color:var(--accent); }
-  .s-needs_ops { background:#fff1e0; color:var(--warn); } .s-human { background:#f0e6ff; color:#6b2bd9; }
-  .s-closed, .s-opted_out { background:#f2f2f2; color:#555; }
-  .detail { overflow-y:auto; padding:14px 16px; flex:1; }
-  .empty { color:var(--muted); padding:40px; text-align:center; }
-  .kv { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; font-size:13px; margin-bottom:12px; }
-  .kv dt { color:var(--muted); }
-  .cols { display:grid; grid-template-columns:1.2fr 1fr; gap:14px; }
-  h3 { font-size:13px; margin:12px 0 6px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
-  .chat { background:#efeae2; border-radius:8px; padding:10px; display:flex; flex-direction:column; gap:5px; max-height:46vh; overflow-y:auto; }
-  .m { max-width:88%; padding:6px 9px; border-radius:7px; white-space:pre-wrap; font-size:13px; }
-  .m.customer { align-self:flex-end; background:#d9fdd3; } .m.agent { background:#fff; } .m.ops { background:#e3ecff; }
-  .m small { display:block; color:var(--muted); font-size:11px; }
-  .tl { list-style:none; padding:0; margin:0; font-size:12px; }
-  .tl li { border-left:2px solid var(--line); padding:2px 0 8px 10px; position:relative; }
-  .tl li::before { content:""; position:absolute; left:-5px; top:6px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
-  .tl code { color:var(--muted); word-break:break-all; white-space:normal; }
-  .actions { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0; align-items:center; }
-  .send { display:flex; gap:6px; margin-top:8px; } .send input { flex:1; padding:6px 8px; border:1px solid var(--line); border-radius:6px; }
-  .toast { position:fixed; bottom:16px; right:16px; background:#1b1f24; color:#fff; padding:8px 14px; border-radius:6px; opacity:0; transition:opacity .2s; }
-  .toast.on { opacity:1; }
-  @media (max-width: 1100px) { main { grid-template-columns:1fr; height:auto; } .list { max-height:40vh; } .cols { grid-template-columns:1fr; } }
-  dialog { border:1px solid var(--line); border-radius:10px; padding:18px; } dialog label { display:block; margin:8px 0 2px; color:var(--muted); font-size:12px; }
+  html { color-scheme:light; accent-color:var(--ink); }
+  ::selection { background:var(--shell); color:var(--ink); }
+  body { margin:0; height:100vh; height:100dvh; display:grid; grid-template-rows:auto auto minmax(0,1fr); background:var(--ground); color:var(--ink);
+    font:14px/1.45 "Segoe UI", system-ui, -apple-system, "Nirmala UI", "Noto Sans", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif; scrollbar-color:var(--line-strong) transparent; }
+  h1, h2, h3, p, ul, ol, dl, dd { margin:0; padding:0; } ul, ol { list-style:none; }
+  a { color:var(--blue); text-underline-offset:3px; }
+  svg { flex:none; }
+  button, select, input { font:inherit; color:inherit; }
+  button { cursor:pointer; min-height:34px; padding:0 13px; border:1px solid var(--line-strong); border-radius:6px; background:var(--surface); font-weight:600; transition:background-color .15s ease-out, border-color .15s ease-out; }
+  button:hover { background:var(--sunk); border-color:var(--ink); }
+  button:active { background:var(--grey-bg); }
+  button:disabled { opacity:.55; cursor:default; }
+  button.primary { background:var(--ink); border-color:var(--ink); color:#fff; } button.primary:hover { background:#3b3627; }
+  button.danger { color:var(--red); border-color:var(--red); } button.danger:hover { background:var(--red-bg); }
+  select, input { min-height:34px; padding:0 9px; border:1px solid var(--line-strong); border-radius:6px; background:var(--surface); min-width:0; }
+  input::placeholder { color:var(--ink-2); opacity:1; }
+  :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+  .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+
+  /* shell */
+  .top { background:var(--shell); display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; padding:10px 20px; }
+  .top h1 { font-size:18px; font-weight:700; letter-spacing:-.01em; margin-right:auto; }
+  .top button { background:transparent; border-color:var(--ink); } .top button:hover { background:#ffce5a; }
+  .top button.primary { background:var(--ink); } .top button.primary:hover { background:#3b3627; }
+
+  /* outcome route: how far customers get */
+  .summary { background:var(--surface); border-bottom:1px solid var(--line); padding:14px 20px 12px; display:flex; flex-wrap:wrap; gap:14px 44px; align-items:center; }
+  .route { display:grid; grid-template-columns:repeat(4, minmax(92px, 1fr)); flex:1 1 440px; max-width:680px; }
+  .route li { position:relative; padding-top:20px; }
+  .route li::before { content:""; position:absolute; top:6px; left:0; right:0; height:4px; background:var(--shell-deep); }
+  .route li:last-child::before { right:auto; width:0; }
+  .route li::after { content:""; position:absolute; top:0; left:0; width:16px; height:16px; border-radius:50%; background:var(--surface); border:4px solid var(--ink); }
+  .route li:last-child::after { background:var(--green); border-color:var(--green); }
+  .route b { font-size:20px; font-weight:700; font-variant-numeric:tabular-nums; margin-right:5px; } .route span { color:var(--ink-2); }
+  .facts { display:flex; flex-wrap:wrap; gap:8px 28px; } .facts dt { color:var(--ink-2); font-size:13px; } .facts dd { font-weight:600; font-variant-numeric:tabular-nums; }
+
+  /* work areas */
+  main { display:grid; grid-template-columns:minmax(320px, 380px) minmax(0, 1fr) minmax(270px, 330px); min-height:0; }
+  .queue { background:var(--sunk); border-right:1px solid var(--line); display:flex; flex-direction:column; min-height:0; }
+  .tabs { display:flex; flex-wrap:wrap; gap:6px; padding:12px 14px 8px; }
+  .tabs button { min-height:32px; padding:0 10px; border-color:var(--line); font-weight:500; font-size:13px; }
+  .tabs button[aria-pressed=true] { background:var(--ink); border-color:var(--ink); color:#fff; }
+  .tabs b { font-variant-numeric:tabular-nums; margin-left:3px; } .tabs .alert b { color:var(--red); } .tabs .alert[aria-pressed=true] b { color:#ffb7a5; }
+  .filters { display:grid; grid-template-columns:1fr 1fr; gap:6px; padding:0 14px 12px; border-bottom:1px solid var(--line); font-size:13px; }
+  .rows { overflow-y:auto; flex:1; }
+  .rows button { display:grid; grid-template-columns:1fr auto; gap:3px 12px; width:100%; text-align:left; font-weight:400; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; padding:11px 14px; }
+  .rows button:hover { background:var(--surface); } .rows button:focus-visible { outline-offset:-3px; }
+  .rows button[aria-current=true] { background:var(--pick); }
+  .rows strong { font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .rows .sub { color:var(--ink-2); font-size:13px; } .rows .right { text-align:right; }
+  .state { display:inline-block; font-size:12px; font-weight:600; padding:1px 7px; border-radius:4px; background:var(--grey-bg); white-space:nowrap; }
+  .state.open { background:var(--blue-bg); color:var(--blue); } .state.resolved { background:var(--green-bg); color:var(--green); }
+  .state.needs_ops { background:var(--red-bg); color:var(--red); } .state.human { background:var(--violet-bg); color:var(--violet); }
+  .stops { display:inline-flex; align-items:center; vertical-align:middle; }
+  .stops i { width:9px; height:9px; border-radius:50%; border:2px solid var(--line-strong); background:var(--surface); }
+  .stops i + i { margin-left:15px; position:relative; } .stops i + i::before { content:""; position:absolute; right:7px; top:1.5px; width:15px; height:2px; background:var(--line-strong); }
+  .stops i.on { background:var(--ink); border-color:var(--ink); } .stops i.on + i.on::before { background:var(--ink); }
+  .stops i.stuck { border-color:var(--red); background:var(--red-bg); } .stops i.done { background:var(--green); border-color:var(--green); }
+
+  .talk { display:flex; flex-direction:column; min-height:0; min-width:0; background:var(--surface); }
+  .talk header { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; padding:12px 18px; border-bottom:1px solid var(--line); }
+  .talk header div { margin-right:auto; min-width:0; } .talk h2 { font-size:16px; } .talk header p { color:var(--ink-2); font-size:13px; }
+  .back { display:none; }
+  .msgs { flex:1; overflow-y:auto; padding:18px; display:flex; flex-direction:column; gap:12px; background:var(--ground); }
+  .msgs li { max-width:min(62ch, 84%); } .msgs p { padding:9px 13px; border-radius:10px; background:var(--surface); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .msgs small { display:block; color:var(--ink-2); font-size:12px; margin:0 2px 3px; }
+  .msgs .customer { align-self:flex-end; } .msgs .customer small { text-align:right; } .msgs .customer p { background:#ffe4a0; }
+  .msgs .ops p { background:var(--violet-bg); }
+  .desk { border-top:1px solid var(--line); padding:12px 18px; } .desk:empty { display:none; }
+  .desk form { display:flex; gap:8px; } .desk form input { flex:1; min-height:40px; } .desk form button { min-height:40px; }
+  .acts { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:10px; } .acts span { color:var(--ink-2); margin-right:4px; }
+  .desk .why { color:var(--ink-2); max-width:70ch; }
+
+  .ship { background:var(--sunk); border-left:1px solid var(--line); overflow-y:auto; padding:16px 18px 24px; }
+  .ship h3 { font-size:14px; margin:24px 0 10px; } .ship h3:first-child { margin-top:0; }
+  .kv { display:grid; grid-template-columns:auto minmax(0,1fr); gap:5px 14px; } .kv dt { color:var(--ink-2); } .kv dd { overflow-wrap:anywhere; }
+  .log li { position:relative; padding:0 0 14px 24px; } .log li::before { content:""; position:absolute; left:0; top:4px; width:12px; height:12px; border-radius:50%; background:var(--ink); }
+  .log li:not(:last-child)::after { content:""; position:absolute; left:5px; top:16px; bottom:-4px; width:2px; background:var(--line-strong); }
+  .log li.good::before { background:var(--green); } .log li.bad::before { background:var(--red); }
+  .log b { font-weight:600; } .log time { color:var(--ink-2); font-size:12px; margin-left:4px; font-variant-numeric:tabular-nums; } .log p { color:var(--ink-2); font-size:13px; overflow-wrap:anywhere; }
+
+  .blank { margin:auto; padding:32px; max-width:44ch; } .blank h2 { font-size:16px; margin-bottom:6px; } .blank p { color:var(--ink-2); } .rows .blank { margin:0; padding:24px 14px; }
+  dialog { border:1px solid var(--line-strong); border-radius:10px; padding:20px; width:min(420px, calc(100vw - 32px)); color:var(--ink); box-shadow:0 12px 36px rgb(29 26 18 / .25); }
+  dialog::backdrop { background:rgb(29 26 18 / .45); }
+  dialog h2 { font-size:17px; } dialog p { margin-top:6px; } dialog label { display:block; margin-top:14px; font-weight:600; font-size:13px; } dialog input, dialog select { width:100%; margin-top:4px; min-height:38px; }
+  dialog .err { color:var(--red); font-weight:600; } dialog .err:empty { display:none; } dialog .end { display:flex; justify-content:flex-end; gap:8px; margin-top:20px; }
+  #toast { position:fixed; left:50%; bottom:20px; translate:-50% 0; background:var(--ink); color:#fff; padding:10px 16px; border-radius:6px; opacity:0; pointer-events:none; transition:opacity .2s ease-out; max-width:calc(100vw - 32px); } #toast.on { opacity:1; }
+  #offline { background:var(--red); color:#fff; padding:6px 20px; font-weight:600; flex-basis:100%; margin:0 -20px -10px; } #offline[hidden] { display:none; }
+
+  @media (max-width:1180px) { main { grid-template-columns:minmax(300px, 340px) minmax(0,1fr); grid-template-rows:minmax(0,1fr) minmax(0, 34%); } .queue { grid-row:1 / 3; } .ship { border-left:0; border-top:1px solid var(--line); } }
+  @media (max-width:760px) {
+    body { height:auto; min-height:100dvh; } .top, .summary { padding-inline:14px; } #offline { margin-inline:-14px; }
+    .route { grid-template-columns:repeat(4, 1fr); flex-basis:100%; } .route b { display:block; } .route span { font-size:12px; }
+    button, select, input, .tabs button { min-height:44px; } main { display:block; } .queue { border:0; } .rows { overflow:visible; }
+    .talk, .ship { display:none; } .picked .queue, .picked .summary, .picked .top button { display:none; } .picked .talk { display:flex; height:calc(100dvh - 60px); } .picked .ship { display:block; } .back { display:block; }
+  }
+  @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Dellivery · NDR Rescue console</h1>
-  <span class="sp"></span>
-  <button onclick="newNdr()">+ Test NDR</button>
-  <button onclick="post('/api/ops/poll?pages=1').then(r=>toast('Polled TMS: '+r.started+' new'))">Poll TMS</button>
-  <button onclick="post('/api/ops/tick?force=true').then(r=>toast(`Reminders ${r.reminders_sent}, to ops ${r.handed_to_ops}`))" title="Run the no-reply timers now">Run reminders now</button>
+<header class="top">
+  <h1>Dellivery NDR Rescue</h1>
+  <button id="b-poll">Check TMS for new failures</button>
+  <button id="b-tick" title="Reminds everyone who has not replied, without waiting for the timer. Anyone already reminded goes to the desk.">Send reminders now</button>
+  <button id="b-new" class="primary">Create test NDR</button>
+  <div id="offline" role="alert" hidden>Can't reach the server. Showing the last data received, retrying every few seconds.</div>
 </header>
-<section class="metrics" id="metrics"></section>
-<main>
-  <div class="panel">
+<section class="summary" aria-label="Results"><ol class="route" id="route"></ol><dl class="facts" id="facts"></dl></section>
+<main id="main">
+  <section class="queue" aria-label="Conversations">
+    <div class="tabs" id="tabs" role="group" aria-label="Status"></div>
     <div class="filters">
-      <select id="f-status"><option value="">All statuses</option><option>open</option><option>needs_ops</option><option>human</option><option>resolved</option><option>closed</option><option>opted_out</option></select>
-      <select id="f-reason"><option value="">All reasons</option><option>CUSTOMER_NOT_REACHABLE</option><option>ADDRESS_ISSUE</option><option>FUTURE_DELIVERY_REQUESTED</option><option>CUSTOMER_REFUSED</option><option>COD_NOT_READY</option></select>
-      <select id="f-language"><option value="">All languages</option><option>en</option><option>hinglish</option><option>hi</option><option>ta</option></select>
-      <input id="f-brand" placeholder="Brand" size="9"><input id="f-q" placeholder="AWB search" size="12">
+      <select id="f-reason" aria-label="Failure reason"></select><select id="f-language" aria-label="Language"></select>
+      <input id="f-brand" aria-label="Brand, exact name" placeholder="Brand, exact name"><input id="f-q" type="search" aria-label="Search by AWB" placeholder="Search AWB">
     </div>
-    <div class="list"><table><thead><tr><th>AWB</th><th>Brand</th><th>Reason</th><th>Lang</th><th>Status</th><th>Outcome</th><th>Last activity</th></tr></thead><tbody id="rows"></tbody></table></div>
-  </div>
-  <div class="panel"><div class="detail" id="detail"><div class="empty">Select a conversation</div></div></div>
+    <ul class="rows" id="rows"></ul>
+  </section>
+  <section class="talk" id="talk" aria-label="Conversation"><div class="blank"><h2>Pick a conversation</h2><p>You'll see the chat, the shipment's history, and a button to take over from the bot.</p></div></section>
+  <aside class="ship" id="ship" aria-label="Shipment"></aside>
 </main>
-<dialog id="dlg">
-  <form method="dialog" id="dlgform">
-    <b id="dlg-title"></b><div id="dlg-body"></div>
-    <div class="actions" style="margin-top:14px"><button value="cancel">Cancel</button><button class="primary" value="ok" id="dlg-ok">Save to TMS</button></div>
-  </form>
-</dialog>
-<div class="toast" id="toast"></div>
+<dialog id="dlg" aria-labelledby="dlg-title"><form id="dlg-form"><h2 id="dlg-title"></h2><div id="dlg-body"></div><p class="err" id="dlg-err" role="alert"></p><div class="end"><button type="button" id="dlg-no">Cancel</button><button class="primary" id="dlg-ok"></button></div></form></dialog>
+<div id="toast" role="status"></div>
 <script>
-let selected = null;
 const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const headers = () => ({"content-type":"application/json", ...(localStorage.opsToken ? {"x-ops-token": localStorage.opsToken} : {})});
-async function get(u) { const r = await fetch(u, {headers: headers()}); if (r.status === 401) { localStorage.opsToken = prompt("Ops token") || ""; } return r.json(); }
-async function post(u, body = {}) { const r = await fetch(u, {method:"POST", headers: headers(), body: JSON.stringify(body)}); const d = await r.json(); if (!r.ok) { toast(d.detail || "Failed"); throw d; } return d; }
-function toast(t) { const el = $("toast"); el.textContent = t; el.classList.add("on"); setTimeout(() => el.classList.remove("on"), 2500); }
-const who = () => localStorage.opsName || (localStorage.opsName = prompt("Your name (for the audit trail)") || "ops");
-const ago = s => { if (!s) return ""; const m = Math.round((Date.now() - new Date(s)) / 60000); return m < 1 ? "now" : m < 60 ? m + "m ago" : Math.round(m/60) + "h ago"; };
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const REASON = {CUSTOMER_NOT_REACHABLE:"Not reachable", ADDRESS_ISSUE:"Address problem", FUTURE_DELIVERY_REQUESTED:"Asked for later", CUSTOMER_REFUSED:"Refused", COD_NOT_READY:"Cash not ready"};
+const LANG = {en:"English", hinglish:"Hinglish", hi:"Hindi", ta:"Tamil"};
+const STATUS = {needs_ops:"Needs a person", human:"With the desk", open:"Bot chatting", resolved:"Resolved", closed:"Closed", opted_out:"Opted out"};
+const OUTCOME = {reattempt:"Re-attempt booked", address_update:"Address updated", prepaid:"Switched to prepaid", rto:"Return confirmed", opt_out:"Opted out", closed_abuse:"Closed politely", no_reply:"No reply"};
+const EVENT = {NDR_RECEIVED:"Delivery failed", CUSTOMER_CONTACTED:"Customer messaged", CUSTOMER_REPLIED:"Customer replied", OUTCOME_PROPOSED:"Asked customer to confirm", CUSTOMER_CONFIRMED:"Customer confirmed", PINCODE_REJECTED:"Pincode rejected", REMINDER_SENT:"Reminder sent", HANDED_TO_OPS:"Handed to the desk", HUMAN_TAKEOVER:"Desk took over", RETURNED_TO_AGENT:"Handed back to bot", OPS_MESSAGE:"Desk replied", RESOLVED:"Resolved", CLOSED_POLITELY:"Closed politely", RESUMED_BY_CUSTOMER:"Customer came back", SKIPPED_OPTED_OUT:"Not messaged, opted out", WRITE_RECONCILED:"TMS write verified by reading back", TMS_WRITE_FAILED:"TMS write failed", TMS_REATTEMPT_SCHEDULED:"TMS: re-attempt booked", TMS_ADDRESS_UPDATED:"TMS: address updated", TMS_SWITCHED_TO_PREPAID:"TMS: switched to prepaid", TMS_RTO_CONFIRMED:"TMS: return confirmed", TMS_OPTED_OUT:"TMS: opted out"};
+const PLAN = {reattempt:"New slot", address_update:"New address", prepaid:"Pay online", rto:"Return to seller"};
+const SLOTS = ["morning","afternoon","evening"];
+const options = (map, all) => (all ? `<option value="">${all}</option>` : "") + Object.entries(map).map(([k,v]) => `<option value="${k}">${v}</option>`).join("");
+$("f-reason").innerHTML = options(REASON, "All reasons"); $("f-language").innerHTML = options(LANG, "All languages");
+let selected = null, detail = null, tab = "", listSeq = 0;
+const painted = {};
+function paint(id, html) { if (painted[id] === html) return false; painted[id] = html; $(id).innerHTML = html; return true; }
+const ago = s => { if (!s) return ""; const m = Math.floor((Date.now() - new Date(s)) / 60000); return m < 1 ? "now" : m < 60 ? m + " min" : m < 1440 ? Math.floor(m/60) + " h" : Math.floor(m/1440) + " d"; };
+let toastTimer; function toast(t) { $("toast").textContent = t; $("toast").classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => $("toast").classList.remove("on"), 4000); }
 
+async function api(url, body) {
+  const headers = {"content-type":"application/json"}; if (localStorage.opsToken) headers["x-ops-token"] = localStorage.opsToken;
+  let r; try { r = await fetch(url, body === undefined ? {headers} : {method:"POST", headers, body:JSON.stringify(body)}); } catch { $("offline").hidden = false; throw new Error("Can't reach the server. Check your connection and try again."); }
+  $("offline").hidden = true;
+  if (r.status === 401) { askToken(); throw new Error("This console needs the desk's access token."); }
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : `The server returned an error (${r.status}). Try again.`);
+  return d;
+}
+/* one dialog for every form: stays open and explains itself if the action fails */
+function ask({title, body, ok, danger, run}) {
+  const dl = $("dlg"), btn = $("dlg-ok"); if (dl.open) return;
+  $("dlg-title").textContent = title; $("dlg-body").innerHTML = body; $("dlg-err").textContent = ""; btn.textContent = ok; btn.disabled = false; btn.className = danger ? "danger" : "primary";
+  $("dlg-form").onsubmit = async e => { e.preventDefault(); btn.disabled = true; $("dlg-err").textContent = ""; try { await run(); dl.close(); } catch (x) { $("dlg-err").textContent = x.message; } btn.disabled = false; };
+  dl.showModal();
+}
+$("dlg-no").onclick = () => $("dlg").close();
+const askToken = () => ask({title:"Enter the desk access token", body:`<label>Access token<input id="d-token" type="password" required></label>`, ok:"Unlock", run:async () => { localStorage.opsToken = $("d-token").value; setTimeout(refresh); }});
+function withName(then) { if (localStorage.opsName) return then(); ask({title:"What's your name?", body:`<p>It's recorded in the shipment's history.</p><label>Name<input id="d-name" required maxlength="40"></label>`, ok:"Take over", run:async () => { localStorage.opsName = $("d-name").value.trim() || "ops"; await then(); }}); }
+
+function stops(r) {
+  const on = [true, !!r.first_contact_at, !!r.last_customer_at, r.status === "resolved"], last = on.lastIndexOf(true), stuck = r.status === "needs_ops";
+  return `<span class="stops" aria-hidden="true">${on.map((x,i) => `<i class="${i === 3 && x ? "on done" : x ? "on" : stuck && i === last + 1 ? "stuck" : ""}"></i>`).join("")}</span>`;
+}
 async function loadMetrics() {
-  const m = await get("/api/ops/metrics");
-  const tiles = [["Contacted", m.contacted], ["Replied", m.replied], ["Resolved", m.resolved], ["Rescued", m.rescued],
-    ["Rescued %", m.rescued_pct + "%"], ["Median time to resolve", m.median_minutes_to_resolve == null ? "–" : m.median_minutes_to_resolve + " min"],
-    ["RTO confirmed", m.rto_confirmed], ["Needs ops", m.needs_ops], ["Opted out", m.opted_out],
-    ["Cost / rescued", m.cost.per_rescued_inr == null ? "–" : "₹" + m.cost.per_rescued_inr]];
-  $("metrics").innerHTML = tiles.map(([k, v]) => `<div class="tile"><b>${esc(v)}</b><span>${k}</span></div>`).join("");
+  const m = await api("/api/ops/metrics");
+  paint("route", [[m.contacted,"messaged"],[m.replied,"replied"],[m.resolved,"resolved"],[m.rescued,`rescued, ${m.rescued_pct}%`]].map(([n,l]) => `<li><b>${n}</b><span>${l}</span></li>`).join(""));
+  const t = m.median_minutes_to_resolve;
+  paint("facts", [["Median time to resolve", t == null ? "None yet" : t < 1 ? "Under 1 min" : t + " min"],["Cost per rescue", m.cost.per_rescued_inr == null ? "None yet" : "₹" + m.cost.per_rescued_inr],["Returns confirmed", m.rto_confirmed]].map(([k,v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(""));
+  paint("tabs", [["", "All", m.conversations], ...Object.entries(STATUS).map(([k,v]) => [k, v, m.by_status[k] || 0])].map(([k,v,n]) => `<button data-tab="${k}" aria-pressed="${k === tab}" class="${k === "needs_ops" && n ? "alert" : ""}">${v} <b>${n}</b></button>`).join(""));
 }
 async function loadList() {
-  const p = new URLSearchParams({status:$("f-status").value, reason:$("f-reason").value, language:$("f-language").value, brand:$("f-brand").value, q:$("f-q").value});
-  const rows = await get("/api/ops/conversations?" + p);
-  $("rows").innerHTML = rows.map(r => `<tr class="row ${r.id === selected ? "sel" : ""}" onclick="openConv('${r.id}')">
-    <td>${esc(r.awb)}</td><td>${esc(r.brand)}</td><td>${esc((r.reason_code||"").replaceAll("_"," ").toLowerCase())}</td><td>${esc(r.language)}</td>
-    <td><span class="pill s-${r.status}">${esc(r.status.replace("_"," "))}</span></td><td>${esc(r.outcome || "")}</td>
-    <td>${ago(r.last_customer_at || r.last_agent_at || r.created_at)}</td></tr>`).join("") || `<tr><td colspan="7" class="empty">No conversations yet. Click “+ Test NDR”.</td></tr>`;
+  const seq = ++listSeq, f = {status:tab, reason:$("f-reason").value, language:$("f-language").value, brand:$("f-brand").value.trim(), q:$("f-q").value.trim()};
+  const rows = await api("/api/ops/conversations?" + new URLSearchParams(f)); if (seq !== listSeq) return;
+  const focus = document.activeElement?.dataset?.id;
+  const changed = paint("rows", rows.map(r => `<li><button data-id="${esc(r.id)}" aria-current="${r.id === selected}">
+    <strong>${esc(r.customer_name || "Customer")}, ${esc(r.brand)}</strong><span class="right"><span class="state ${r.status}">${STATUS[r.status] || esc(r.status)}</span></span>
+    <span class="sub">${REASON[r.reason_code] || esc(r.reason_code)} · ${LANG[r.language] || esc(r.language)}</span><span class="sub right">${ago(r.last_customer_at || r.last_agent_at || r.created_at)}</span>
+    <span class="sub">${esc(r.awb)}</span><span class="right">${stops(r)}</span></button></li>`).join("")
+    || (Object.values(f).some(Boolean) ? `<li class="blank"><h2>Nothing matches</h2><p>Try another status or clear the filters.</p></li>` : `<li class="blank"><h2>No conversations yet</h2><p>Check the TMS for new failures, or create a test NDR and play the customer yourself.</p></li>`));
+  if (changed && focus) document.querySelector(`[data-id="${focus}"]`)?.focus();
 }
-async function openConv(id) { selected = id; await renderDetail(); loadList(); }
-async function renderDetail() {
-  if (!selected) return;
-  const d = await get("/api/ops/conversations/" + selected);
+function describe(e) {
+  let d; try { d = JSON.parse(e.detail); } catch { return e.detail || ""; } if (!d || typeof d !== "object") return String(d);
+  const skip = ["idempotency_key","tms_calls","action","note","await","mode","attempted_at","who"], out = [];
+  if (d.action) out.push((/^(OUTCOME_|CUSTOMER_)/.test(e.type) ? PLAN : OUTCOME)[d.action] || d.action);
+  for (const [k,v] of Object.entries(d)) if (!skip.includes(k) && v !== "" && v != null && !(Array.isArray(v) && !v.length)) out.push(k === "reason" ? REASON[v] || v : k === "language" ? LANG[v] || v : k === "outcome" ? OUTCOME[v] || v : k === "attempt_no" ? "attempt " + v : k === "rejected" ? "rejected " + v.join(", ") : k === "by" ? "by " + v : v);
+  if (d.tms_calls > 1) out.push(`${d.tms_calls} tries, written once`);
+  return out.join(" · ");
+}
+async function loadDetail() {
+  if (!selected) return; const id = selected, d = await api("/api/ops/conversations/" + id); if (id !== selected) return; detail = d;
+  if ($("talk").dataset.id !== id) {
+    $("talk").dataset.id = id; ["t-head","t-msgs","t-desk"].forEach(k => delete painted[k]);
+    $("talk").innerHTML = `<header id="t-head"></header><ol class="msgs" id="t-msgs" tabindex="0" aria-label="Messages"></ol><div class="desk" id="t-desk"></div>`;
+  }
   const human = d.status === "human";
-  $("detail").innerHTML = `
-    <div class="actions"><b style="font-size:16px">${esc(d.awb)}</b> <span class="pill s-${d.status}">${esc(d.status.replace("_"," "))}</span>
-      <span class="sp" style="flex:1"></span>
-      <a href="/chat/${d.id}" target="_blank">Customer view ↗</a>
-      ${human ? `<button onclick="release()">Hand back to bot</button>` : (d.status === "opted_out" ? "" : `<button class="primary" onclick="takeover()">Take over</button>`)}
-    </div>
-    <dl class="kv"><dt>Customer</dt><dd>${esc(d.customer_name)} · ${esc(d.phone_masked)} · ${esc(d.city)}</dd>
-      <dt>Brand / reason</dt><dd>${esc(d.brand)} · ${esc(d.reason_code)}</dd>
-      <dt>Language</dt><dd>${esc(d.language)}</dd><dt>Agent state</dt><dd>${esc(d.state)} ${Object.keys(d.pending).length ? "<code>" + esc(JSON.stringify(d.pending)) + "</code>" : ""}</dd>
-      <dt>Outcome</dt><dd>${esc(d.outcome || "–")} ${d.close_reason ? "(" + esc(d.close_reason) + ")" : ""} ${d.takeover_by ? "· with " + esc(d.takeover_by) : ""}</dd></dl>
-    <div class="cols"><div>
-      <h3>Conversation</h3>
-      <div class="chat" id="chatbox">${d.messages.map(m => `<div class="m ${m.sender}"><small>${m.sender} · ${esc(m.at.slice(11,16))}</small>${esc(m.text)}</div>`).join("")}</div>
-      ${human ? `<form class="send" onsubmit="send(event)"><input id="opsmsg" placeholder="Reply as ${esc(localStorage.opsName || "ops")}…"><button class="primary">Send</button></form>
-        <div class="actions"><span style="color:var(--muted)">Write to TMS:</span><button onclick="actReattempt()">Re-attempt</button><button onclick="actAddress()">Address</button><button onclick="act('prepaid',{mode:'prepaid'})">Prepaid</button><button class="danger" onclick="actRto()">Confirm RTO</button></div>` : ""}
-    </div><div>
-      <h3>Shipment timeline</h3>
-      <ul class="tl">${d.timeline.map(e => `<li><b>${esc(e.type)}</b> · ${esc(e.at.slice(5,16).replace("T"," "))}${e.detail ? `<br><code>${esc(e.detail)}</code>` : ""}</li>`).join("")}</ul>
-    </div></div>`;
-  const cb = $("chatbox"); if (cb) cb.scrollTop = cb.scrollHeight;
+  paint("t-head", `<button class="back" data-act="back">Back to list</button><div><h2>${esc(d.customer_name || "Customer")}</h2><p>${esc(d.awb)} · <span class="state ${d.status}">${STATUS[d.status] || esc(d.status)}</span></p></div>
+    <a href="/chat/${esc(d.id)}" target="_blank" rel="noopener">Open customer's chat</a>${human ? `<button data-act="release">Hand back to bot</button>` : d.status === "opted_out" ? "" : `<button class="primary" data-act="takeover">Take over</button>`}`);
+  const box = $("t-msgs"), atEnd = box.scrollHeight - box.scrollTop - box.clientHeight < 60 || !painted["t-msgs"];
+  if (paint("t-msgs", d.messages.map(m => `<li class="${esc(m.sender)}"><small>${{agent:"Bot", ops:"Desk", customer:esc(d.customer_name || "Customer")}[m.sender] || esc(m.sender)}, ${esc(m.at.slice(11,16))}</small><p>${esc(m.text)}</p></li>`).join("") || `<li class="blank"><p>No messages were sent.</p></li>`) && atEnd) box.scrollTop = box.scrollHeight;
+  paint("t-desk", human ? `<form id="send"><label class="vh" for="opsmsg">Reply to customer</label><input id="opsmsg" autocomplete="off" placeholder="Reply to the customer"><button class="primary">Send</button></form>
+    <div class="acts"><span>Write to TMS</span><button data-act="reattempt">Book re-attempt</button><button data-act="address">Fix address</button><button data-act="prepaid">Switch to prepaid</button><button class="danger" data-act="rto">Confirm return</button></div>`
+    : d.status === "opted_out" ? `<p class="why">This customer sent STOP. They can't be messaged again, by the bot or the desk.</p>` : d.status === "needs_ops" ? `<p class="why">The bot has stopped${d.close_reason === "no_reply" ? " after one reminder with no reply" : ""}. Take over to reply or write to the TMS.</p>` : "");
+  paint("ship", `<h3>Shipment</h3><dl class="kv"><dt>Brand</dt><dd>${esc(d.brand)}</dd><dt>Problem</dt><dd>${REASON[d.reason_code] || esc(d.reason_code)}</dd><dt>City</dt><dd>${esc(d.city)}</dd><dt>Phone</dt><dd>${esc(d.phone_masked)}</dd><dt>Language</dt><dd>${LANG[d.language] || esc(d.language)}</dd><dt>Outcome</dt><dd>${OUTCOME[d.outcome] || "Not settled yet"}</dd>${d.takeover_by ? `<dt>With</dt><dd>${esc(d.takeover_by)}</dd>` : ""}</dl>
+    <h3>History</h3><ol class="log">${d.timeline.map(e => { const s = describe(e); return `<li class="${/^(TMS_WRITE_FAILED|HANDED|PINCODE_REJ)/.test(e.type) ? "bad" : /^(TMS_|RESOLVED)/.test(e.type) ? "good" : ""}"><b>${EVENT[e.type] || esc(e.type)}</b><time>${esc(e.at.slice(11,16))}</time>${s ? `<p>${esc(s)}</p>` : ""}</li>`; }).join("")}</ol>`);
 }
-async function takeover() { await post(`/api/ops/conversations/${selected}/takeover`, {who: who()}); renderDetail(); loadList(); }
-async function release() { await post(`/api/ops/conversations/${selected}/release`); renderDetail(); loadList(); }
-async function send(e) { e.preventDefault(); const t = $("opsmsg").value.trim(); if (!t) return; await post(`/api/ops/conversations/${selected}/messages`, {text:t, who:who()}); renderDetail(); }
-async function act(action, payload) { await post(`/api/ops/conversations/${selected}/actions`, {action, payload, who: who()}); toast("Written to TMS"); renderDetail(); loadList(); loadMetrics(); }
-function dialog(title, html, onOk) {
-  $("dlg-title").textContent = title; $("dlg-body").innerHTML = html; const dl = $("dlg");
-  dl.onclose = () => { if (dl.returnValue === "ok") onOk(); }; dl.showModal();
+const post = (path, body = {}) => api(`/api/ops/conversations/${selected}/${path}`, body);
+async function write(action, payload) {
+  const r = await post("actions", {action, payload, who:localStorage.opsName || "ops"}); await refresh();
+  /* one write per NDR and action: say so if the TMS kept an earlier booking */
+  const n = r.next_attempt; if (action === "reattempt" && n && (n.date !== payload.date || n.slot !== payload.slot)) throw new Error(`Not changed. The TMS already has ${n.date}, ${n.slot} for this shipment.`);
+  if (action === "address_update" && r.address && (r.address.line1 !== payload.line1 || r.address.pincode !== payload.pincode)) throw new Error(`Not changed. The TMS already has ${r.address.line1}, ${r.address.pincode}.`);
+  toast(OUTCOME[action] + " in the TMS");
 }
-function actReattempt() {
-  const d = new Date(Date.now() + 864e5).toISOString().slice(0,10);
-  dialog("Schedule re-attempt", `<label>Date (today to +3 days, no Sunday)</label><input type="date" id="ra-d" value="${d}"><label>Slot</label><select id="ra-s"><option>morning</option><option>afternoon</option><option>evening</option></select>`,
-    () => act("reattempt", {date:$("ra-d").value, slot:$("ra-s").value, note:"Scheduled by ops desk"}));
-}
-function actAddress() {
-  dialog("Update address", `<label>House / street</label><input id="ad-l" size="34"><label>Landmark</label><input id="ad-m" size="34"><label>City</label><input id="ad-c"><label>Pincode</label><input id="ad-p" maxlength="6">`,
-    () => act("address_update", {line1:$("ad-l").value, landmark:$("ad-m").value, city:$("ad-c").value, pincode:$("ad-p").value}));
-}
-function actRto() { if (confirm("Confirm return to origin? The courier will not re-attempt.")) act("rto", {reason:"Confirmed by ops desk"}); }
-function newNdr() {
-  dialog("Create a test NDR in the TMS sandbox", `<label>Failure reason</label><select id="n-r"><option>CUSTOMER_NOT_REACHABLE</option><option>ADDRESS_ISSUE</option><option>FUTURE_DELIVERY_REQUESTED</option><option>CUSTOMER_REFUSED</option><option>COD_NOT_READY</option></select>
-    <label>Customer language</label><select id="n-l"><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select><label>Customer name</label><input id="n-n" value="Test Customer">`,
-    async () => { const r = await post("/api/demo/ndr", {reason_code:$("n-r").value, language:$("n-l").value, customer_name:$("n-n").value});
-      window.open("/chat/" + r.conversation_id, "_blank"); openConv(r.conversation_id); });
-  $("dlg-ok").textContent = "Create";
-  $("dlg").addEventListener("close", () => $("dlg-ok").textContent = "Save to TMS", {once:true});
-}
-["f-status","f-reason","f-language"].forEach(id => $(id).onchange = loadList);
-["f-brand","f-q"].forEach(id => $(id).oninput = loadList);
-function tick() { loadMetrics(); loadList(); if (selected && !document.activeElement?.id?.startsWith("ops")) renderDetail(); }
-tick(); setInterval(tick, 4000);
+function days() { const out = {}; for (let i = 0; i < 4; i++) { const d = new Date(Date.now() + 19800000 + i * 864e5); if (d.getUTCDay()) out[d.toISOString().slice(0,10)] = (i ? i === 1 ? "Tomorrow, " : "" : "Today, ") + d.toLocaleDateString("en-IN", {weekday:"short", day:"numeric", month:"short", timeZone:"UTC"}); } return out; }
+const ACT = {
+  back() { selected = null; $("main").parentElement.classList.remove("picked"); loadList(); },
+  takeover() { withName(async () => { await post("takeover", {who:localStorage.opsName}); await refresh(); $("opsmsg")?.focus(); }); },
+  async release() { await post("release"); await refresh(); toast("The bot is handling this again"); },
+  reattempt() { ask({title:"Book a re-attempt", body:`<label>Day<select id="d-day">${options(days())}</select></label><label>Slot<select id="d-slot">${SLOTS.map(s => `<option>${s}</option>`).join("")}</select></label>`, ok:"Book in TMS", run:() => write("reattempt", {date:$("d-day").value, slot:$("d-slot").value, note:"Scheduled by ops desk"})}); },
+  address() { ask({title:"Fix the address", body:`<label>House and street<input id="d-line" required></label><label>Landmark<input id="d-mark"></label><label>City<input id="d-city" required value="${esc(detail.city)}"></label><label>Pincode<input id="d-pin" required inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" title="6 digits"></label>`, ok:"Save to TMS", run:() => write("address_update", {line1:$("d-line").value.trim(), landmark:$("d-mark").value.trim(), city:$("d-city").value.trim(), pincode:$("d-pin").value})}); },
+  prepaid() { ask({title:"Switch to prepaid?", body:`<p>The TMS creates a payment link for this order.</p>`, ok:"Switch to prepaid", run:() => write("prepaid", {mode:"prepaid"})}); },
+  rto() { ask({title:"Return this order to the seller?", body:`<p>The courier won't attempt delivery again.</p>`, ok:"Confirm return", danger:true, run:() => write("rto", {reason:"Confirmed by ops desk"})}); },
+};
+document.addEventListener("click", async e => {
+  const b = e.target.closest("[data-act],[data-id],[data-tab]"); if (!b || b.tagName !== "BUTTON") return;
+  try {
+    if (b.dataset.act) await ACT[b.dataset.act]();
+    else if (b.dataset.id) { selected = b.dataset.id; document.body.classList.add("picked"); await Promise.all([loadDetail(), loadList()]); }
+    else { tab = b.dataset.tab; await Promise.all([loadMetrics(), loadList()]); }
+  } catch (x) { toast(x.message); }
+});
+document.addEventListener("submit", async e => {
+  if (e.target.id !== "send") return; e.preventDefault(); const input = $("opsmsg"), text = input.value.trim(); if (!text) return;
+  try { await post("messages", {text, who:localStorage.opsName || "ops"}); input.value = ""; await loadDetail(); $("t-msgs").scrollTop = 1e9; } catch (x) { toast(x.message); }
+});
+async function busy(btn, label, fn) { const old = btn.textContent; btn.disabled = true; btn.textContent = label; try { await fn(); await refresh(); } catch (x) { toast(x.message); } btn.disabled = false; btn.textContent = old; }
+$("b-poll").onclick = e => busy(e.currentTarget, "Checking…", async () => { const r = await api("/api/ops/poll?pages=1", {}); toast(r.started ? `Started ${r.started} new conversations` : "No new failures"); });
+$("b-tick").onclick = e => busy(e.currentTarget, "Sending…", async () => { const r = await api("/api/ops/tick?force=true", {}); toast(`${r.reminders_sent} reminders sent, ${r.handed_to_ops} handed to the desk`); });
+$("b-new").onclick = () => ask({title:"Create a test NDR", body:`<p>Makes a failed delivery in the TMS sandbox and opens the customer's chat in a new tab.</p><label>Failure reason<select id="d-reason">${options(REASON)}</select></label><label>Customer's language<select id="d-lang"><option value="en">English</option><option value="hi">Hindi</option><option value="ta">Tamil</option></select></label><label>Customer name<input id="d-cust" required value="Test Customer"></label>`, ok:"Create", run:async () => {
+  const w = window.open("about:blank"); try { const r = await api("/api/demo/ndr", {reason_code:$("d-reason").value, language:$("d-lang").value, customer_name:$("d-cust").value}); if (w) w.location = "/chat/" + r.conversation_id; selected = r.conversation_id; document.body.classList.add("picked"); await refresh(); } catch (x) { w?.close(); throw x; } }});
+["f-reason","f-language"].forEach(id => $(id).onchange = () => loadList().catch(x => toast(x.message)));
+let typing; ["f-brand","f-q"].forEach(id => $(id).oninput = () => { clearTimeout(typing); typing = setTimeout(() => loadList().catch(x => toast(x.message)), 250); });
+async function refresh() { await Promise.all([loadMetrics(), loadList(), loadDetail()]); }
+(async function loop() { if (!document.hidden) await refresh().catch(() => {}); setTimeout(loop, 4000); })();
 </script>
 </body>
 </html>
