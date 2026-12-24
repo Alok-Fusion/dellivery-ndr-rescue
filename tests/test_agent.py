@@ -4,6 +4,7 @@ import asyncio
 import pytest
 
 from app import db
+from app.agent import WriteFailed
 from tests.conftest import ndr
 
 
@@ -142,3 +143,66 @@ def test_replies_in_customer_language(env):
     n = ndr(14, lang="en")
     _, out = chat(agent, tms, n, ["நாளை காலை"])
     assert any("\u0B80" <= ch <= "\u0BFF" for ch in out[1][0])
+
+
+def _slot(tms, n):
+    a = tms.ships[n["awb"]]["next_attempt"]
+    return a["date"], a["slot"]
+
+
+def _ops(agent, cid, date, slot):
+    return asyncio.run(agent.ops_action(cid, "reattempt", {"date": date, "slot": slot}, "fatima"))
+
+
+def test_desk_can_replace_a_slot_the_bot_booked(env):
+    agent, tms = env
+    n = ndr(15)
+    cid, _ = chat(agent, tms, n, ["tomorrow evening", "yes"])
+    tms.lose_rate = 0.5
+    _ops(agent, cid, "2026-12-24", "morning")
+    assert _slot(tms, n) == ("2026-12-24", "morning")
+    _ops(agent, cid, "2026-12-24", "morning")            # double click: nothing new is sent
+    assert len(tms.writes_for(n["awb"], "reattempt")) == 2
+    _ops(agent, cid, "2026-12-22", "evening")            # and back to the original slot
+    assert _slot(tms, n) == ("2026-12-22", "evening")
+    assert any("replaced" in e["detail"] for e in db.timeline(n["awb"]))
+
+
+def test_failed_desk_change_is_not_logged_as_resolved(env):
+    agent, tms = env
+    n = ndr(16)
+    cid, _ = chat(agent, tms, n, ["tomorrow evening", "yes"])
+    before = [e["type"] for e in db.timeline(n["awb"])].count("RESOLVED")
+    with pytest.raises(WriteFailed):
+        _ops(agent, cid, "2026-12-27", "morning")        # Sunday
+    assert [e["type"] for e in db.timeline(n["awb"])].count("RESOLVED") == before
+    assert _slot(tms, n) == ("2026-12-22", "evening")
+    _ops(agent, cid, "2026-12-23", "morning")            # a valid day then works
+    assert _slot(tms, n) == ("2026-12-23", "morning")
+
+
+def test_desk_retry_after_outage_reuses_its_key(env):
+    agent, tms = env
+    n = ndr(17)
+    cid, _ = chat(agent, tms, n, ["tomorrow evening", "yes"])
+    route, down = tms._route, [True]
+    tms._route = lambda m, p, r: tms._err(503, "DOWN") if down[0] and m == "POST" else route(m, p, r)
+    with pytest.raises(WriteFailed):
+        _ops(agent, cid, "2026-12-24", "morning")
+    failed = db.outbox_latest(cid, "reattempt")["idem_key"]
+    down[0] = False
+    _ops(agent, cid, "2026-12-24", "morning")
+    assert db.outbox_latest(cid, "reattempt")["idem_key"] == failed
+    assert _slot(tms, n) == ("2026-12-24", "morning")
+
+
+def test_bot_never_confirms_a_change_it_did_not_write(env):
+    agent, tms = env
+    n = ndr(18)
+    cid, _ = chat(agent, tms, n, ["tomorrow evening", "yes"])
+    agent.takeover(cid, "fatima")
+    agent.release(cid)
+    asyncio.run(agent.on_customer(cid, "Thursday morning"))
+    out = asyncio.run(agent.on_customer(cid, "yes"))
+    assert "team" in out[0] and db.get_conversation(cid)["status"] == "needs_ops"
+    assert _slot(tms, n) == ("2026-12-22", "evening")

@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 
 from . import config, db
-from .agent import RESCUE_OUTCOMES, Agent
+from .agent import RESCUE_OUTCOMES, Agent, WriteFailed
 from .pii import install_log_filter
 from .tms import TmsError
 
@@ -161,6 +161,15 @@ class OpsText(BaseModel):
     who: str = "ops"
 
 
+DESK_ERRORS = {
+    "BAD_DATE": "The TMS rejected that day. Pick today to 3 days ahead, not a Sunday.",
+    "NOT_SERVICEABLE": "We don't deliver to that pincode.",
+    "OPTED_OUT": "This customer opted out, so the TMS won't accept changes.",
+    "TMS_UNAVAILABLE": "The TMS isn't responding, so nothing was changed. Try again in a minute.",
+    "NOT_APPLIED": "The TMS answered but kept the earlier details. Check the shipment with the TMS team.",
+}
+
+
 class OpsAction(BaseModel):
     action: str
     payload: dict = {}
@@ -200,8 +209,10 @@ async def ops_act(cid: str, body: OpsAction):
         raise HTTPException(400, "unknown action")
     try:
         return await agent.ops_action(cid, body.action, body.payload, body.who)
-    except Exception as e:
-        raise HTTPException(409, f"write failed: {e}")
+    except WriteFailed as e:
+        raise HTTPException(409, DESK_ERRORS.get(e.code, f"The TMS didn't accept this ({e.code}). Nothing was marked as done."))
+    except KeyError as e:
+        raise HTTPException(400, f"missing field: {e.args[0]}")
 
 
 @app.get("/api/ops/shipments/{awb}/timeline", dependencies=[Depends(ops_auth)])

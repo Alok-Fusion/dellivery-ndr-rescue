@@ -120,6 +120,12 @@ def outbox_get(key: str) -> dict | None:
     return rows[0] if rows else None
 
 
+def outbox_latest(cid: str, action: str) -> dict | None:
+    rows = q("SELECT *, (SELECT COUNT(*) FROM outbox WHERE conv_id=? AND action=?) AS n FROM outbox "
+             "WHERE conv_id=? AND action=? ORDER BY rowid DESC LIMIT 1", (cid, action, cid, action))
+    return rows[0] if rows else None
+
+
 def outbox_put(key: str, **f: Any) -> None:
     f["updated_at"] = now()
     if outbox_get(key):

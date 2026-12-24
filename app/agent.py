@@ -29,9 +29,18 @@ ACTION_EVENT = {"reattempt": "REATTEMPT_SCHEDULED", "address_update": "ADDRESS_U
 RESCUE_OUTCOMES = {"reattempt", "address_update", "prepaid"}
 
 
-def idem_key(ndr_id: str, action: str) -> str:
-    """One key per (NDR, action): a retried or replayed write can never book twice."""
-    return "ndr-" + hashlib.sha256(f"{ndr_id}:{action}".encode()).hexdigest()[:32]
+def idem_key(ndr_id: str, action: str, version: int = 0) -> str:
+    """One key per (NDR, action): a retried or replayed write can never book twice.
+
+    Only a deliberate change by the ops desk raises the version (see write_back).
+    """
+    suffix = f":v{version}" if version else ""
+    return "ndr-" + hashlib.sha256(f"{ndr_id}:{action}{suffix}".encode()).hexdigest()[:32]
+
+
+def _same(a: dict, b: dict) -> bool:
+    """Same outcome for the courier? Notes and reasons don't count."""
+    return all((a.get(k) or "") == (b.get(k) or "") for k in ("date", "slot", "line1", "landmark", "city", "pincode"))
 
 
 class WriteFailed(Exception):
@@ -330,15 +339,36 @@ class Agent:
         db.add_event(awb, conv["id"], "RESOLVED", {"outcome": a})
         return self._say(conv, [done])
 
-    async def write_back(self, conv: dict, action: str, payload: dict) -> dict:
+    async def write_back(self, conv: dict, action: str, payload: dict, desk: bool = False) -> dict:
         """Idempotent TMS write. Same NDR + action => same Idempotency-Key, every time.
+
+        The bot writes each action once; asked for something different later, it raises
+        ALREADY_WRITTEN and the desk takes over. The desk (desk=True) may replace an earlier
+        write: a different payload gets a new key, a retry of the same payload keeps its key,
+        and nothing is sent if the TMS already shows the wanted result.
 
         If every retry fails (e.g. the TMS keeps losing responses) we read the shipment
         back and treat the write as done when the TMS already shows it.
         """
-        key = idem_key(conv["ndr_id"], action)
-        prev = db.outbox_get(key)
-        if prev and prev["status"] == "done":
+        prev = db.outbox_latest(conv["id"], action)
+        key = prev["idem_key"] if prev else idem_key(conv["ndr_id"], action)
+        old = json.loads(prev["payload"] or "{}") if prev else {}
+        replaced = None
+        if prev and desk:
+            try:
+                ship = await self.tms(conv["tms_key"]).get_shipment(conv["awb"])
+            except TmsError as e:
+                raise WriteFailed("TMS_UNAVAILABLE") from e
+            if _applied(action, payload, ship):
+                return ship
+            if prev["status"] == "done" or not _same(old, payload):
+                key, prev = idem_key(conv["ndr_id"], action, prev["n"]), None
+                na = ship.get("next_attempt") or {}
+                replaced = {"reattempt": f"{na.get('date')} {na.get('slot')}" if na else None,
+                            "address_update": (ship.get("address") or {}).get("line1")}.get(action)
+        elif prev and prev["status"] == "done":
+            if not _same(old, payload):
+                raise WriteFailed("ALREADY_WRITTEN")
             return json.loads(prev["response"] or "{}")
         db.outbox_put(key, awb=conv["awb"], conv_id=conv["id"], action=action,
                       payload=json.dumps(payload, ensure_ascii=False), status="pending",
@@ -373,9 +403,13 @@ class Agent:
                 db.outbox_put(key, status="failed", error=f"{e.status} {e.code}")
                 db.add_event(awb, conv["id"], "TMS_WRITE_FAILED", {"action": action, "error": e.code})
                 raise WriteFailed(e.code) from e
+        if desk and not _applied(action, payload, resp):
+            db.outbox_put(key, status="failed", error="NOT_APPLIED")
+            db.add_event(awb, conv["id"], "TMS_WRITE_FAILED", {"action": action, "error": "NOT_APPLIED"})
+            raise WriteFailed("NOT_APPLIED")
         db.outbox_put(key, status="done", response=json.dumps(resp, ensure_ascii=False))
         db.add_event(awb, conv["id"], "TMS_" + ACTION_EVENT[action],
-                     {**payload, "tms_calls": tms.stats.requests - before, "idempotency_key": key[:16] + "…"})
+                     {**payload, **({"replaced": replaced} if replaced else {}), "tms_calls": tms.stats.requests - before, "idempotency_key": key[:16] + "…"})
         return resp
 
     # ------------------------------------------------------------- safety exits
@@ -447,7 +481,7 @@ class Agent:
     async def ops_action(self, cid: str, action: str, payload: dict, who: str) -> dict:
         async with self.lock(cid):
             conv = db.get_conversation(cid)
-            resp = await self.write_back(conv, action, payload)
+            resp = await self.write_back(conv, action, payload, desk=True)
             db.update_conversation(cid, status="resolved", outcome=action, resolved_at=db.now(),
                                    outcome_json=json.dumps({**payload, "by": who}, ensure_ascii=False))
             db.add_event(conv["awb"], cid, "RESOLVED", {"outcome": action, "by": who})
@@ -498,7 +532,7 @@ def _applied(action: str, payload: dict, ship: dict) -> bool:
         return na.get("date") == payload["date"] and na.get("slot") == payload["slot"]
     if action == "address_update":
         a = ship.get("address") or {}
-        return a.get("pincode") == payload["pincode"] and a.get("line1") == payload["line1"]
+        return all((a.get(k) or "") == (payload.get(k) or "") for k in ("line1", "landmark", "city", "pincode"))
     if action == "prepaid":
         return str(ship.get("payment_mode", "")).upper().startswith("PREPAID")
     if action == "rto":

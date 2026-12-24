@@ -50,4 +50,4 @@ The harness replays all 300 sample conversations against an in-process fake TMS 
 ## Design choices
 - **Templates, not generated text.** The bot can't promise a refund it never wrote. The LLM (optional, `ANTHROPIC_API_KEY`) only classifies messages the rules miss, and sees masked text.
 - **Confirm before write.** Every outcome is read back and needs a YES, so a misunderstanding costs one message, not a courier trip.
-- **Idempotency by construction.** The key is derived from NDR id + action, never random, so retries, restarts and replayed requests all dedupe at the TMS. The bot books at most one re-attempt per NDR; changes after that go to the desk.
+- **Idempotency by construction.** The key is derived from NDR id + action, never random, so retries, restarts and replayed requests all dedupe at the TMS. The bot books at most one re-attempt per NDR; changes after that go to the desk. A desk change gets a new key (retries of it reuse that key), and nothing is sent if the TMS already shows the wanted result. The TMS keeps a single next attempt, so the new slot replaces the old one.

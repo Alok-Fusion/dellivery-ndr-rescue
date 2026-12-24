@@ -196,7 +196,7 @@ function describe(e) {
   let d; try { d = JSON.parse(e.detail); } catch { return e.detail || ""; } if (!d || typeof d !== "object") return String(d);
   const skip = ["idempotency_key","tms_calls","action","note","await","mode","attempted_at","who"], out = [];
   if (d.action) out.push((/^(OUTCOME_|CUSTOMER_)/.test(e.type) ? PLAN : OUTCOME)[d.action] || d.action);
-  for (const [k,v] of Object.entries(d)) if (!skip.includes(k) && v !== "" && v != null && !(Array.isArray(v) && !v.length)) out.push(k === "reason" ? REASON[v] || v : k === "language" ? LANG[v] || v : k === "outcome" ? OUTCOME[v] || v : k === "attempt_no" ? "attempt " + v : k === "rejected" ? "rejected " + v.join(", ") : k === "by" ? "by " + v : v);
+  for (const [k,v] of Object.entries(d)) if (!skip.includes(k) && v !== "" && v != null && !(Array.isArray(v) && !v.length)) out.push(k === "reason" ? REASON[v] || v : k === "language" ? LANG[v] || v : k === "outcome" ? OUTCOME[v] || v : k === "attempt_no" ? "attempt " + v : k === "rejected" ? "rejected " + v.join(", ") : k === "by" ? "by " + v : k === "replaced" ? "replaced " + v : v);
   if (d.tms_calls > 1) out.push(`${d.tms_calls} tries, written once`);
   return out.join(" · ");
 }
@@ -219,10 +219,7 @@ async function loadDetail() {
 }
 const post = (path, body = {}) => api(`/api/ops/conversations/${selected}/${path}`, body);
 async function write(action, payload) {
-  const r = await post("actions", {action, payload, who:localStorage.opsName || "ops"}); await refresh();
-  /* one write per NDR and action: say so if the TMS kept an earlier booking */
-  const n = r.next_attempt; if (action === "reattempt" && n && (n.date !== payload.date || n.slot !== payload.slot)) throw new Error(`Not changed. The TMS already has ${n.date}, ${n.slot} for this shipment.`);
-  if (action === "address_update" && r.address && (r.address.line1 !== payload.line1 || r.address.pincode !== payload.pincode)) throw new Error(`Not changed. The TMS already has ${r.address.line1}, ${r.address.pincode}.`);
+  await post("actions", {action, payload, who:localStorage.opsName || "ops"}); await refresh();
   toast(OUTCOME[action] + " in the TMS");
 }
 function days() { const out = {}; for (let i = 0; i < 4; i++) { const d = new Date(Date.now() + 19800000 + i * 864e5); if (d.getUTCDay()) out[d.toISOString().slice(0,10)] = (i ? i === 1 ? "Tomorrow, " : "" : "Today, ") + d.toLocaleDateString("en-IN", {weekday:"short", day:"numeric", month:"short", timeZone:"UTC"}); } return out; }
@@ -230,7 +227,7 @@ const ACT = {
   back() { selected = null; $("main").parentElement.classList.remove("picked"); loadList(); },
   takeover() { withName(async () => { await post("takeover", {who:localStorage.opsName}); await refresh(); $("opsmsg")?.focus(); }); },
   async release() { await post("release"); await refresh(); toast("The bot is handling this again"); },
-  reattempt() { ask({title:"Book a re-attempt", body:`<label>Day<select id="d-day">${options(days())}</select></label><label>Slot<select id="d-slot">${SLOTS.map(s => `<option>${s}</option>`).join("")}</select></label>`, ok:"Book in TMS", run:() => write("reattempt", {date:$("d-day").value, slot:$("d-slot").value, note:"Scheduled by ops desk"})}); },
+  reattempt() { ask({title:"Book a re-attempt", body:`${detail.outcome === "reattempt" ? "<p>This replaces the slot already booked. The customer isn't messaged automatically, so tell them in the chat first.</p>" : ""}<label>Day<select id="d-day">${options(days())}</select></label><label>Slot<select id="d-slot">${SLOTS.map(s => `<option>${s}</option>`).join("")}</select></label>`, ok:"Book in TMS", run:() => write("reattempt", {date:$("d-day").value, slot:$("d-slot").value, note:"Scheduled by ops desk"})}); },
   address() { ask({title:"Fix the address", body:`<label>House and street<input id="d-line" required></label><label>Landmark<input id="d-mark"></label><label>City<input id="d-city" required value="${esc(detail.city)}"></label><label>Pincode<input id="d-pin" required inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" title="6 digits"></label>`, ok:"Save to TMS", run:() => write("address_update", {line1:$("d-line").value.trim(), landmark:$("d-mark").value.trim(), city:$("d-city").value.trim(), pincode:$("d-pin").value})}); },
   prepaid() { ask({title:"Switch to prepaid?", body:`<p>The TMS creates a payment link for this order.</p>`, ok:"Switch to prepaid", run:() => write("prepaid", {mode:"prepaid"})}); },
   rto() { ask({title:"Return this order to the seller?", body:`<p>The courier won't attempt delivery again.</p>`, ok:"Confirm return", danger:true, run:() => write("rto", {reason:"Confirmed by ops desk"})}); },
