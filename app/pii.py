@@ -26,9 +26,9 @@ def mask_for_llm(text: str, known: list[str] | None = None) -> str:
     return DIGITS.sub("<NUM>", out)
 
 
-def phone_hash(phone: str) -> str:
+def phone_hash(phone: str, scope: str = "") -> str:
     digits = re.sub(r"\D", "", phone or "")[-10:]
-    return hashlib.sha256(digits.encode()).hexdigest()[:16] if digits else ""       # no phone: nothing to match on
+    return hashlib.sha256((scope + digits).encode()).hexdigest()[:16] if digits else ""       # no phone: nothing to match on
 
 
 def show_phone(phone: str) -> str:

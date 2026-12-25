@@ -125,6 +125,21 @@ def test_stop_is_final_for_the_desk_and_other_parcels(web):
     assert c.post("/api/ops/tick?force=true").json()["reminders_sent"] == 0
 
 
+def test_stop_in_the_sandbox_does_not_silence_other_test_customers(web):
+    """Every NDR made with POST /v1/sandbox/ndr has the same phone number."""
+    c, _, tms = web
+    ids = []
+    for i in (1, 2, 3):
+        n = {**ndr(i, phone="9876511521"), "awb": f"DLVS{i:08X}"}
+        tms.add(n)
+        if i < 3:
+            ids.append(c.post("/api/eval/conversations", json={"awb": n["awb"], "tms_api_key": "k"}).json()["conversation_id"])
+    c.post(f"/api/chat/{ids[0]}/messages", json={"text": "STOP"})
+    assert c.post(f"/api/chat/{ids[0]}/messages", json={"text": "monday"}).json() == {"messages": []}
+    assert c.post(f"/api/chat/{ids[1]}/messages", json={"text": "monday"}).json()["messages"]
+    assert c.post("/api/eval/conversations", json={"awb": "DLVS00000003", "tms_api_key": "k"}).json()["messages"]
+
+
 def test_customers_without_a_phone_do_not_share_an_opt_out(web):
     c, _, tms = web
     ids = []

@@ -76,7 +76,9 @@ class Agent:
         if existing and existing["tms_key"] == tms_key:
             return existing, [m["text"] for m in db.messages(existing["id"]) if m["sender"] == "agent"]
         cust = ndr.get("customer") or {}
-        ph = phone_hash(cust.get("phone", ""))
+        # STOP covers all parcels of one phone within one TMS account. The sandbox gives every test
+        # customer the same phone, so there each parcel (AWB "DLVS...") is its own customer.
+        ph = phone_hash(cust.get("phone", ""), tms_key + (ndr["awb"] if ndr["awb"].startswith("DLVS") else ""))
         lang = brands.pick_language(ndr.get("brand"), cust.get("preferred_language") or "en")
         conv = db.create_conversation(
             awb=ndr["awb"], ndr_id=ndr["ndr_id"], tms_key=tms_key, brand=ndr.get("brand"),
