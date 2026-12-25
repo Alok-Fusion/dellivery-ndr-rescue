@@ -149,6 +149,8 @@ class Agent:
         pending = json.loads(conv["pending_json"] or "{}")
         if conv["state"] == "confirm":
             if p.yes and not p.has_details and not p.refuse and not p.discount:
+                if pending.get("action") == "reattempt" and not _bookable(pending["date"], pending["slot"]):
+                    return self._schedule(conv, nlu.Parsed(lang=lang), pending)   # the slot ended while we waited
                 db.add_event(conv["awb"], conv["id"], "CUSTOMER_CONFIRMED", pending)
                 return await self._execute(conv, pending)
             if p.no and not p.has_details:
@@ -200,21 +202,45 @@ class Agent:
     def _schedule(self, conv: dict, p: nlu.Parsed, pending: dict) -> list[str]:
         lang = conv["language"]
         today = config.now_ist().date()
-        pend = {"action": "reattempt", **{k: v for k, v in pending.items() if k in ("date", "slot")}}
+        pend = {"action": "reattempt", **{k: v for k, v in pending.items() if k in ("date", "slot", "missed_slot")}}
         d = nlu.resolve_date(today, p.day_offset, p.weekday)
         if d is not None:
             if not _valid_day(today, d):
                 pend.pop("date", None)
                 self._set(conv, "collect", pend)
-                return self._say(conv, [i18n.t("bad_day", lang, max_day=_fmt_date(_max_day(today)))])
+                return self._say(conv, [i18n.t("bad_day", lang, **_range(lang))])
             pend["date"] = d.isoformat()
+        missed = pend.pop("missed_slot", None)
         if p.slot:
             pend["slot"] = p.slot
+        elif missed and d is not None and d != today:
+            pend["slot"] = missed              # "afternoon" was over today; they moved the day, not the slot
+        if "date" in pend and pend["date"] <= today.isoformat():
+            left = _open_slots()
+            if pend["date"] < today.isoformat() or not left:
+                pend.pop("date")
+                self._set(conv, "collect", pend)
+                return self._say(conv, [i18n.t("day_over", lang, **_range(lang))])
+            if p.yes and "slot" not in pend and len(left) == 1:
+                pend["slot"] = left[0]         # "yes" to the only slot we offered
+            if "slot" not in pend or pend["slot"] not in left:
+                late = pend.pop("slot", None)
+                if late:
+                    pend["missed_slot"] = late
+                elif len(left) == 3:
+                    self._set(conv, "collect", pend)
+                    return self._say(conv, [i18n.t("ask_slot", lang, date=_fmt_date(today))])
+                self._set(conv, "collect", pend)
+                names = i18n.slot_names(left, lang)
+                if late:
+                    return self._say(conv, [i18n.t("slot_passed", lang, slot=i18n.slot_name(late, lang), slots=names,
+                                                   max_day=_fmt_date(_max_day(today)))])
+                return self._say(conv, [i18n.t("ask_slot_today", lang, slots=names)])
         if "date" not in pend:
             self._set(conv, "collect", pend)
             if "slot" in pend:
                 return self._say(conv, [i18n.t("ask_day", lang, slot=i18n.slot_name(pend["slot"], lang),
-                                               max_day=_fmt_date(_max_day(today)))])
+                                               **_range(lang, pend["slot"]))])
             return self._say(conv, [i18n.t("q_schedule", lang)])
         if "slot" not in pend:
             self._set(conv, "collect", pend)
@@ -329,7 +355,7 @@ class Agent:
             if e.code == "BAD_DATE" and a == "reattempt":
                 pend.pop("date", None)
                 self._set(conv, "collect", pend)
-                return self._say(conv, [i18n.t("bad_day", lang, max_day=_fmt_date(_max_day(config.now_ist().date())))])
+                return self._say(conv, [i18n.t("bad_day", lang, **_range(lang))])
             if e.code == "OPTED_OUT":
                 db.update_conversation(conv["id"], status="opted_out", outcome="opt_out")
                 return []
@@ -481,6 +507,8 @@ class Agent:
     async def ops_action(self, cid: str, action: str, payload: dict, who: str) -> dict:
         async with self.lock(cid):
             conv = db.get_conversation(cid)
+            if action == "reattempt" and not _bookable(payload["date"], payload["slot"]):
+                raise WriteFailed("SLOT_PASSED")
             resp = await self.write_back(conv, action, payload, desk=True)
             db.update_conversation(cid, status="resolved", outcome=action, resolved_at=db.now(),
                                    outcome_json=json.dumps({**payload, "by": who}, ensure_ascii=False))
@@ -503,10 +531,9 @@ class Agent:
     def _fmt(self, conv: dict) -> dict:
         ndr = json.loads(conv["ndr_json"] or "{}")
         items = ndr.get("items") or [{}]
-        today = config.now_ist().date()
         return {"name": (conv["customer_name"] or "").split(" ")[0] or "there", "brand": conv["brand"],
                 "awb": conv["awb"], "item": items[0].get("name", "order"), "cod": ndr.get("cod_amount", ""),
-                "max_day": _fmt_date(_max_day(today))}
+                **_range(conv["language"])}
 
     def _ops(self, conv: dict) -> str:
         return brands.get(conv["brand"]).get("ops_contact") or config.OPS_CONTACT
@@ -540,6 +567,33 @@ def _applied(action: str, payload: dict, ship: dict) -> bool:
     if action == "opt_out":
         return bool(ship.get("opted_out"))
     return False
+
+
+SLOT_END_HOUR = {"morning": 12, "afternoon": 16, "evening": 20}
+
+
+def _open_slots() -> list[str]:
+    """Today's slots that can still be booked. The TMS accepts past slots, so we have to check."""
+    now = config.now_ist()
+    midnight = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    return [s for s, end in SLOT_END_HOUR.items()
+            if now <= midnight + timedelta(hours=end, minutes=-config.SLOT_CUTOFF_MIN)]
+
+
+def _bookable(day: str, slot: str) -> bool:
+    """False only for a day or slot that is already over; the TMS checks everything else."""
+    today = config.now_ist().date().isoformat()
+    return day > today or (day == today and (slot not in SLOT_END_HOUR or slot in _open_slots()))
+
+
+def _range(lang: str, slot: str | None = None) -> dict:
+    """First and last day we can offer, in words, for the message templates."""
+    today = config.now_ist().date()
+    left = _open_slots()
+    d = today if (slot in left if slot else left) else today + timedelta(days=1)
+    if d.weekday() == 6:
+        d += timedelta(days=1)
+    return {"from_day": i18n.TODAY[lang] if d == today else _fmt_date(d), "max_day": _fmt_date(_max_day(today))}
 
 
 def _max_day(today: date) -> date:

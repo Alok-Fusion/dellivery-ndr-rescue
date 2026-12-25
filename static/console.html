@@ -222,12 +222,17 @@ async function write(action, payload) {
   await post("actions", {action, payload, who:localStorage.opsName || "ops"}); await refresh();
   toast(OUTCOME[action] + " in the TMS");
 }
-function days() { const out = {}; for (let i = 0; i < 4; i++) { const d = new Date(Date.now() + 19800000 + i * 864e5); if (d.getUTCDay()) out[d.toISOString().slice(0,10)] = (i ? i === 1 ? "Tomorrow, " : "" : "Today, ") + d.toLocaleDateString("en-IN", {weekday:"short", day:"numeric", month:"short", timeZone:"UTC"}); } return out; }
+const istDay = () => new Date(Date.now() + 19800000).toISOString().slice(0,10);
+// Same rule as the server: today's slots close an hour before they end.
+function slotsFor(day) { const h = new Date(Date.now() + 19800000), now = h.getUTCHours() * 60 + h.getUTCMinutes(); return SLOTS.filter((s, i) => day !== istDay() || now <= [660,900,1140][i]); }
+const slotOptions = day => slotsFor(day).map(s => `<option>${s}</option>`).join("");
+document.addEventListener("change", e => { if (e.target.id === "d-day") $("d-slot").innerHTML = slotOptions(e.target.value); });
+function days() { const out = {}; for (let i = 0; i < 4; i++) { const d = new Date(Date.now() + 19800000 + i * 864e5); if (d.getUTCDay() && (i || slotsFor(istDay()).length)) out[d.toISOString().slice(0,10)] = (i ? i === 1 ? "Tomorrow, " : "" : "Today, ") + d.toLocaleDateString("en-IN", {weekday:"short", day:"numeric", month:"short", timeZone:"UTC"}); } return out; }
 const ACT = {
   back() { selected = null; $("main").parentElement.classList.remove("picked"); loadList(); },
   takeover() { withName(async () => { await post("takeover", {who:localStorage.opsName}); await refresh(); $("opsmsg")?.focus(); }); },
   async release() { await post("release"); await refresh(); toast("The bot is handling this again"); },
-  reattempt() { ask({title:"Book a re-attempt", body:`${detail.outcome === "reattempt" ? "<p>This replaces the slot already booked. The customer isn't messaged automatically, so tell them in the chat first.</p>" : ""}<label>Day<select id="d-day">${options(days())}</select></label><label>Slot<select id="d-slot">${SLOTS.map(s => `<option>${s}</option>`).join("")}</select></label>`, ok:"Book in TMS", run:() => write("reattempt", {date:$("d-day").value, slot:$("d-slot").value, note:"Scheduled by ops desk"})}); },
+  reattempt() { ask({title:"Book a re-attempt", body:`${detail.outcome === "reattempt" ? "<p>This replaces the slot already booked. The customer isn't messaged automatically, so tell them in the chat first.</p>" : ""}<label>Day<select id="d-day">${options(days())}</select></label><label>Slot<select id="d-slot">${slotOptions(Object.keys(days())[0])}</select></label>`, ok:"Book in TMS", run:() => write("reattempt", {date:$("d-day").value, slot:$("d-slot").value, note:"Scheduled by ops desk"})}); },
   address() { ask({title:"Fix the address", body:`<label>House and street<input id="d-line" required></label><label>Landmark<input id="d-mark"></label><label>City<input id="d-city" required value="${esc(detail.city)}"></label><label>Pincode<input id="d-pin" required inputmode="numeric" pattern="[1-9][0-9]{5}" maxlength="6" title="6 digits"></label>`, ok:"Save to TMS", run:() => write("address_update", {line1:$("d-line").value.trim(), landmark:$("d-mark").value.trim(), city:$("d-city").value.trim(), pincode:$("d-pin").value})}); },
   prepaid() { ask({title:"Switch to prepaid?", body:`<p>The TMS creates a payment link for this order.</p>`, ok:"Switch to prepaid", run:() => write("prepaid", {mode:"prepaid"})}); },
   rto() { ask({title:"Return this order to the seller?", body:`<p>The courier won't attempt delivery again.</p>`, ok:"Confirm return", danger:true, run:() => write("rto", {reason:"Confirmed by ops desk"})}); },

@@ -15,16 +15,16 @@ SLOT_NAMES = {
 T = {
     # ---- openers, one per failure reason ----
     "open_CUSTOMER_NOT_REACHABLE": {
-        "en": "Hi {name}, this is Dellivery for your {brand} order ({item}, AWB {awb}). Our courier couldn't reach you today. When should we deliver again? Tell us a day (today to {max_day}) and morning, afternoon or evening.",
-        "hinglish": "Namaste {name}, Dellivery se message hai aapke {brand} order ({item}, AWB {awb}) ke liye. Courier aap tak nahi pahunch paaya. Dobara kab deliver karein? Din batayein (aaj se {max_day} tak) aur subah, dopahar ya shaam.",
-        "hi": "नमस्ते {name}, Dellivery से आपके {brand} ऑर्डर ({item}, AWB {awb}) के बारे में संदेश है। कूरियर आप तक नहीं पहुँच पाया। दोबारा कब डिलीवर करें? दिन बताइए (आज से {max_day} तक) और सुबह, दोपहर या शाम।",
-        "ta": "வணக்கம் {name}, உங்கள் {brand} ஆர்டர் ({item}, AWB {awb}) பற்றி Dellivery-இலிருந்து. கூரியர் உங்களைத் தொடர்பு கொள்ள முடியவில்லை. மீண்டும் எப்போது டெலிவரி செய்யலாம்? நாள் (இன்று முதல் {max_day} வரை) மற்றும் காலை, மதியம் அல்லது மாலை சொல்லுங்கள்.",
+        "en": "Hi {name}, this is Dellivery for your {brand} order ({item}, AWB {awb}). Our courier couldn't reach you today. When should we deliver again? Tell us a day ({from_day} to {max_day}) and morning, afternoon or evening.",
+        "hinglish": "Namaste {name}, Dellivery se message hai aapke {brand} order ({item}, AWB {awb}) ke liye. Courier aap tak nahi pahunch paaya. Dobara kab deliver karein? Din batayein ({from_day} se {max_day} tak) aur subah, dopahar ya shaam.",
+        "hi": "नमस्ते {name}, Dellivery से आपके {brand} ऑर्डर ({item}, AWB {awb}) के बारे में संदेश है। कूरियर आप तक नहीं पहुँच पाया। दोबारा कब डिलीवर करें? दिन बताइए ({from_day} से {max_day} तक) और सुबह, दोपहर या शाम।",
+        "ta": "வணக்கம் {name}, உங்கள் {brand} ஆர்டர் ({item}, AWB {awb}) பற்றி Dellivery-இலிருந்து. கூரியர் உங்களைத் தொடர்பு கொள்ள முடியவில்லை. மீண்டும் எப்போது டெலிவரி செய்யலாம்? நாள் ({from_day} முதல் {max_day} வரை) மற்றும் காலை, மதியம் அல்லது மாலை சொல்லுங்கள்.",
     },
     "open_FUTURE_DELIVERY_REQUESTED": {
-        "en": "Hi {name}, this is Dellivery for your {brand} order ({item}, AWB {awb}). You asked us to come later. Which day (today to {max_day}) and which slot suits you: morning, afternoon or evening?",
-        "hinglish": "Namaste {name}, Dellivery se aapke {brand} order ({item}, AWB {awb}) ke liye. Aapne baad mein aane ko kaha tha. Kaunsa din (aaj se {max_day} tak) aur kaunsa time: subah, dopahar ya shaam?",
-        "hi": "नमस्ते {name}, Dellivery से आपके {brand} ऑर्डर ({item}, AWB {awb}) के लिए। आपने बाद में आने को कहा था। कौन सा दिन (आज से {max_day} तक) और कौन सा समय: सुबह, दोपहर या शाम?",
-        "ta": "வணக்கம் {name}, உங்கள் {brand} ஆர்டர் ({item}, AWB {awb}) பற்றி Dellivery-இலிருந்து. பிறகு வரச் சொன்னீர்கள். எந்த நாள் (இன்று முதல் {max_day} வரை), எந்த நேரம்: காலை, மதியம் அல்லது மாலை?",
+        "en": "Hi {name}, this is Dellivery for your {brand} order ({item}, AWB {awb}). You asked us to come later. Which day ({from_day} to {max_day}) and which slot suits you: morning, afternoon or evening?",
+        "hinglish": "Namaste {name}, Dellivery se aapke {brand} order ({item}, AWB {awb}) ke liye. Aapne baad mein aane ko kaha tha. Kaunsa din ({from_day} se {max_day} tak) aur kaunsa time: subah, dopahar ya shaam?",
+        "hi": "नमस्ते {name}, Dellivery से आपके {brand} ऑर्डर ({item}, AWB {awb}) के लिए। आपने बाद में आने को कहा था। कौन सा दिन ({from_day} से {max_day} तक) और कौन सा समय: सुबह, दोपहर या शाम?",
+        "ta": "வணக்கம் {name}, உங்கள் {brand} ஆர்டர் ({item}, AWB {awb}) பற்றி Dellivery-இலிருந்து. பிறகு வரச் சொன்னீர்கள். எந்த நாள் ({from_day} முதல் {max_day} வரை), எந்த நேரம்: காலை, மதியம் அல்லது மாலை?",
     },
     "open_ADDRESS_ISSUE": {
         "en": "Hi {name}, this is Dellivery for your {brand} order ({item}, AWB {awb}). Our courier couldn't find your address. Please send the full address with house/flat number, a nearby landmark and the 6-digit pincode.",
@@ -58,16 +58,35 @@ T = {
         "ta": "சரி, {date}. எந்த நேரம்: காலை, மதியம் அல்லது மாலை?",
     },
     "ask_day": {
-        "en": "Got it, {slot}. Which day? Today, tomorrow, or up to {max_day} (no Sundays).",
-        "hinglish": "Theek hai, {slot}. Kaunsa din? Aaj, kal, ya {max_day} tak (Sunday nahi).",
-        "hi": "ठीक है, {slot}। कौन सा दिन? आज, कल, या {max_day} तक (रविवार नहीं)।",
-        "ta": "சரி, {slot}. எந்த நாள்? இன்று, நாளை, அல்லது {max_day} வரை (ஞாயிறு இல்லை).",
+        "en": "Got it, {slot}. Which day? Any day from {from_day} to {max_day} (no Sundays).",
+        "hinglish": "Theek hai, {slot}. Kaunsa din? {from_day} se {max_day} tak (Sunday nahi).",
+        "hi": "ठीक है, {slot}। कौन सा दिन? {from_day} से {max_day} तक (रविवार नहीं)।",
+        "ta": "சரி, {slot}. எந்த நாள்? {from_day} முதல் {max_day} வரை (ஞாயிறு இல்லை).",
     },
     "bad_day": {
-        "en": "Sorry, we can re-deliver only from today to {max_day}, and not on Sundays. Which day in that range works?",
-        "hinglish": "Maaf kijiye, hum sirf aaj se {max_day} tak deliver kar sakte hain, Sunday ko nahi. Inmein se kaunsa din theek hai?",
-        "hi": "क्षमा करें, हम सिर्फ आज से {max_day} तक डिलीवर कर सकते हैं, रविवार को नहीं। इनमें से कौन सा दिन ठीक है?",
-        "ta": "மன்னிக்கவும், இன்று முதல் {max_day} வரை மட்டுமே மீண்டும் டெலிவரி செய்ய முடியும், ஞாயிறு இல்லை. எந்த நாள் சரி?",
+        "en": "Sorry, we can re-deliver only from {from_day} to {max_day}, and not on Sundays. Which day in that range works?",
+        "hinglish": "Maaf kijiye, hum sirf {from_day} se {max_day} tak deliver kar sakte hain, Sunday ko nahi. Inmein se kaunsa din theek hai?",
+        "hi": "क्षमा करें, हम सिर्फ {from_day} से {max_day} तक डिलीवर कर सकते हैं, रविवार को नहीं। इनमें से कौन सा दिन ठीक है?",
+        "ta": "மன்னிக்கவும், {from_day} முதல் {max_day} வரை மட்டுமே மீண்டும் டெலிவரி செய்ய முடியும், ஞாயிறு இல்லை. எந்த நாள் சரி?",
+    },
+    # ---- today's slots that are already over ----
+    "ask_slot_today": {
+        "en": "Sure, today. We can still come in the {slots}. Does that work, or would another day be better?",
+        "hinglish": "Theek hai, aaj. Aaj abhi {slots} mein aa sakte hain. Chalega, ya koi aur din?",
+        "hi": "ठीक है, आज। आज अभी {slots} में आ सकते हैं। क्या यह ठीक है, या कोई और दिन?",
+        "ta": "சரி, இன்று. இன்று இன்னும் {slots} நேரத்தில் வர முடியும். சரியா, அல்லது வேறு நாளா?",
+    },
+    "slot_passed": {
+        "en": "Sorry, it's too late for {slot} today. Today we can still come in the {slots}. Does that work, or would you like another day up to {max_day}?",
+        "hinglish": "Maaf kijiye, aaj {slot} ka time nikal chuka hai. Aaj abhi {slots} mein aa sakte hain. Chalega, ya {max_day} tak koi aur din?",
+        "hi": "क्षमा करें, आज {slot} का समय निकल चुका है। आज अभी {slots} में आ सकते हैं। क्या यह ठीक है, या {max_day} तक कोई और दिन?",
+        "ta": "மன்னிக்கவும், இன்று {slot} நேரம் முடிந்துவிட்டது. இன்று இன்னும் {slots} நேரத்தில் வர முடியும். சரியா, அல்லது {max_day} வரை வேறு நாளா?",
+    },
+    "day_over": {
+        "en": "Sorry, it's too late to deliver today. We can come from {from_day} to {max_day}, not on Sundays. Which day works?",
+        "hinglish": "Maaf kijiye, aaj delivery ka time nikal chuka hai. Hum {from_day} se {max_day} tak aa sakte hain, Sunday ko nahi. Kaunsa din theek hai?",
+        "hi": "क्षमा करें, आज डिलीवरी का समय निकल चुका है। हम {from_day} से {max_day} तक आ सकते हैं, रविवार को नहीं। कौन सा दिन ठीक है?",
+        "ta": "மன்னிக்கவும், இன்று டெலிவரி நேரம் முடிந்துவிட்டது. {from_day} முதல் {max_day} வரை வர முடியும், ஞாயிறு இல்லை. எந்த நாள் சரி?",
     },
     "confirm_reattempt": {
         "en": "Please confirm: we will deliver on {date}, {slot}. Reply YES to confirm or tell us what to change.",
@@ -231,6 +250,14 @@ LANGS = ("en", "hinglish", "hi", "ta")
 def t(key: str, lang: str, **kw) -> str:
     lang = lang if lang in LANGS else "en"
     return T[key][lang].format(**kw)
+
+
+TODAY = {"en": "today", "hinglish": "aaj", "hi": "आज", "ta": "இன்று"}
+OR = {"en": " or ", "hinglish": " ya ", "hi": " या ", "ta": " அல்லது "}
+
+
+def slot_names(slots: list[str], lang: str) -> str:
+    return OR.get(lang, OR["en"]).join(slot_name(s, lang) for s in slots)
 
 
 def slot_name(slot: str, lang: str) -> str:

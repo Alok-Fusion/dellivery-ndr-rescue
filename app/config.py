@@ -22,6 +22,9 @@ POLL_MAX_PAGES = int(os.getenv("POLL_MAX_PAGES", "2"))   # pilot: keep inside 30
 REMINDER_AFTER_MIN = float(os.getenv("REMINDER_AFTER_MIN", "30"))
 HANDOFF_AFTER_MIN = float(os.getenv("HANDOFF_AFTER_MIN", "60"))
 
+# A slot can be booked for today until this long before it ends (the courier still has to get there).
+SLOT_CUTOFF_MIN = int(os.getenv("SLOT_CUTOFF_MIN", "60"))
+
 DB_PATH = os.getenv("DB_PATH", "data/ndr_rescue.db")
 OPS_TOKEN = os.getenv("OPS_TOKEN", "")   # optional shared secret for /api/ops
 

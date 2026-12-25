@@ -184,6 +184,7 @@ class OpsText(BaseModel):
 
 DESK_ERRORS = {
     "BAD_DATE": "The TMS rejected that day. Pick today to 3 days ahead, not a Sunday.",
+    "SLOT_PASSED": "That slot is already over. Pick a later slot or another day.",
     "NOT_SERVICEABLE": "We don't deliver to that pincode.",
     "OPTED_OUT": "This customer opted out, so the TMS won't accept changes.",
     "TMS_UNAVAILABLE": "The TMS isn't responding, so nothing was changed. Try again in a minute.",
