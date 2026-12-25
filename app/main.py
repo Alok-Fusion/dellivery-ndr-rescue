@@ -92,6 +92,7 @@ def chat_view(cid: str):
     msgs = [m for m in db.messages(cid) if m["sender"] in ("agent", "customer", "ops")]
     return {"conversation_id": cid, "brand": conv["brand"], "awb": conv["awb"], "status": conv["status"],
             "messages": msgs, "city": conv["city"], **_order(conv),
+            "plan": agent._outcome_text(conv) if conv["status"] == "resolved" else "",
             "quick_replies": agent.quick_replies(conv)}
 
 
@@ -331,6 +332,11 @@ def console_page():
 @app.get("/chat/{cid}")
 def chat_page(cid: str):
     return FileResponse(STATIC / "chat.html", headers=NO_CACHE)
+
+
+@app.get("/waybill.js")
+def waybill_js():
+    return FileResponse(STATIC / "waybill.js", headers=NO_CACHE)
 
 
 @app.get("/healthz")
