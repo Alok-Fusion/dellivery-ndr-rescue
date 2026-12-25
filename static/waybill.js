@@ -8,3 +8,12 @@ function barcode(text) {
   for (const c of [104, ...codes, check, 106]) [...CODE128[c]].forEach((w, i) => { if (i % 2 === 0) path += `M${x} 0h${w}v1h-${w}z`; x += +w; });
   return `<svg class="bars" viewBox="0 0 ${x} 1" preserveAspectRatio="none" shape-rendering="crispEdges" aria-hidden="true"><path fill="currentColor" d="${path}"/></svg>`;
 }
+/* Fine-line engraving, as on security-printed paper. The AWB decides the petals, so every slip carries its own. */
+function engraving(seed) {
+  let h = 2166136261; for (const c of String(seed)) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+  const ring = (petals, base, swing, copies) => {
+    let d = ""; for (let i = 0; i <= 180; i++) { const a = i * Math.PI / 90, r = base + swing * Math.cos(petals * a); d += (i ? "L" : "M") + (r * Math.cos(a)).toFixed(1) + " " + (r * Math.sin(a)).toFixed(1); }
+    return Array.from({length:copies}, (_, i) => `<path d="${d}z" transform="rotate(${(360 / petals / copies * i).toFixed(2)})"/>`).join("");
+  };
+  return `<svg class="engraving" viewBox="-100 -100 200 200" fill="none" stroke="currentColor" stroke-width=".35" aria-hidden="true">${ring(8 + h % 7, 78, 20, 9)}${ring(5 + (h >>> 5) % 5, 42, 17, 8)}${ring(3 + (h >>> 9) % 4, 17, 8, 6)}</svg>`;
+}
