@@ -38,7 +38,7 @@ Then open `/console`, click **+ Test NDR** and chat as the customer in the tab t
 
 ## Guardrails
 
-[app/guard.py](app/guard.py) cleans every message before anything reads or stores it: 1,000 characters at most, no invisible characters, card numbers, CVVs and OTPs removed, no markup in addresses. Replies come only from templates and every write needs a confirmed plan, so prompt injection has nothing to act on. Threats, self-harm and emergencies go to a person with 112 and Tele MANAS (14416). STOP covers all of the customer's parcels and binds the desk too. A webhook is only a hint: the NDR is fetched from the TMS before anyone is messaged. Attack cases are in [tests/test_guardrails.py](tests/test_guardrails.py).
+[app/guard.py](app/guard.py) cleans every message before anything reads or stores it: 1,000 characters at most, no invisible characters, card numbers, CVVs and OTPs removed, no markup in addresses. Replies come only from templates and every write needs a confirmed plan, so prompt injection has nothing to act on. Threats, self-harm and emergencies go to a person with 112 and Tele MANAS (14416). STOP covers all of the customer's parcels and binds the desk too. A webhook is only a hint: the NDR is fetched from the TMS before anyone is messaged. A real sentence the bot can't read goes on the desk's list at once, and the bot keeps helping meanwhile. Attack cases are in [tests/test_guardrails.py](tests/test_guardrails.py). Wording the bot had never seen is in [tests/data/unseen_chats.txt](tests/data/unseen_chats.txt): it got 91 of 128, 79 of 104 and 33 of 40 right on the first run of each batch, before the misses were fixed.
 
 ## Tests and eval
 ```powershell

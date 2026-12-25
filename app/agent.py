@@ -143,10 +143,12 @@ class Agent:
             db.update_conversation(conv["id"], status="open", outcome=None, close_reason=None, resolved_at=None)
             db.add_event(conv["awb"], conv["id"], "RESUMED_BY_CUSTOMER")     # they calmed down and want the parcel
         if status == "needs_ops":
-            if conv["close_reason"] != "no_reply":
+            if conv["close_reason"] not in ("no_reply", "not_understood"):
                 return []
-            db.update_conversation(conv["id"], status="open", close_reason=None)
-            db.add_event(conv["awb"], conv["id"], "RESUMED_BY_CUSTOMER")
+            if conv["close_reason"] == "no_reply":
+                db.update_conversation(conv["id"], status="open", close_reason=None)
+                db.add_event(conv["awb"], conv["id"], "RESUMED_BY_CUSTOMER")
+            # "not_understood" stays on the desk's list until someone reads it; the bot keeps helping meanwhile
         if p.issue == "safety":
             return self._handoff(conv, "safety", i18n.t("safety", lang))
         if status == "resolved" and (p.thanks or p.yes) and not p.has_details and not p.refuse:
@@ -198,7 +200,9 @@ class Agent:
                 return self._propose(conv, fixed)
             if self._same_plan(p, pending, text):
                 p = nlu.Parsed(lang=lang, yes=True)          # "yes, but after 6": already inside the slot, noted for the courier
-            if p.yes and not p.not_day and not (p.prepaid and pending.get("action") != "prepaid") and not p.has_details and not p.refuse and not p.discount:
+            returning = pending.get("action") == "rto"
+            if p.yes and not p.not_day and not (p.prepaid and pending.get("action") != "prepaid") and not p.has_details and not p.discount \
+                    and (not p.refuse or returning) and not (p.want and returning):       # "yes cancel" confirms a return; "yes, don't cancel" does not
                 if pending.get("action") == "reattempt" and not _bookable(pending["date"], pending["slot"]):
                     return self._schedule(conv, nlu.Parsed(lang=lang), pending)   # the slot ended while we waited
                 db.add_event(conv["awb"], conv["id"], "CUSTOMER_CONFIRMED", pending)
@@ -211,7 +215,7 @@ class Agent:
                 return self._say(conv, [i18n.t("ask_change", lang)])
             if not (p.has_details or p.refuse or p.prepaid or p.discount or p.offtopic
                     or p.question or p.new_address or p.same_address):
-                return self._say(conv, [self._confirm_text(conv, pending)])
+                return self._flag_unread(conv, text) or self._say(conv, [self._confirm_text(conv, pending)])
             # new details: fall through and re-collect
         return await self._collect(conv, p, pending, text)
 
@@ -234,6 +238,8 @@ class Agent:
             return self._propose(conv, {"action": "rto"})
         if p.prepaid:
             return self._propose(conv, {"action": "prepaid"})
+        if pending.get("action") == "reattempt" and "date" in pending and "slot" not in pending and not p.has_details:
+            p.slot = nlu.bare_hour(text)                 # "Which slot?" - "11"
         awaiting = pending.get("await")
         addr_mode = pending.get("action") == "address_update"
         if p.address or (addr_mode and awaiting and not (p.map_link or p.no_pincode or p.question in ("otp", "identity"))) or (p.pincode_only and (addr_mode or conv["reason_code"] == "ADDRESS_ISSUE")):
@@ -285,7 +291,7 @@ class Agent:
                 return self._say(conv, [i18n.t("no_promise", lang, brand=conv["brand"])])
             if intent == "address":
                 return self._say(conv, [i18n.t("q_address", lang)])
-        return self._redirect(conv)
+        return self._flag_unread(conv, text) or self._redirect(conv)
 
     # ---------------------------------------------------------- re-attempt
     def _schedule(self, conv: dict, p: nlu.Parsed, pending: dict) -> list[str]:
@@ -577,7 +583,17 @@ class Agent:
         return self._say(conv, [text]) if text else []
 
     def _handoff_text(self, conv: dict, issue: str | None) -> str:
-        return i18n.t("safety" if issue == "safety" else "handoff", conv["language"], awb=conv["awb"])
+        lang = conv["language"]
+        if issue == "fraud_call":                       # warn first, then pass it on
+            return i18n.t("otp", lang, question=i18n.t("handoff", lang, awb=conv["awb"]))
+        return i18n.t(issue if issue in ("safety", "bereavement") else "handoff", lang, awb=conv["awb"])
+
+    def _flag_unread(self, conv: dict, text: str) -> list[str]:
+        """A real sentence the rules can't read could be anything, even an emergency, so a person reads it too."""
+        if conv["close_reason"] == "not_understood" or not nlu.is_sentence(text):
+            return []
+        q = self._question(conv, json.loads(conv["pending_json"] or "{}"))
+        return self._handoff(conv, "not_understood", i18n.t("unclear_flagged", conv["language"], brand=conv["brand"], awb=conv["awb"], question=q))
 
     def _ask_again(self, conv: dict, text: str) -> list[str]:
         """Repeat a question, but hand over instead of asking a fourth time."""

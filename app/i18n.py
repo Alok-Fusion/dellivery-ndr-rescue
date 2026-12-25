@@ -206,6 +206,18 @@ T = {
         "hi": "मुझे बहुत अफ़सोस है। अगर किसी को खतरा है तो अभी 112 पर कॉल करें। अगर आप बहुत मुश्किल समय से गुज़र रहे हैं, तो टेली मानस 14416 पर दिन-रात मुफ़्त बात कर सकते हैं। मैं यह चैट हमारी टीम के एक व्यक्ति को दे रहा हूँ।",
         "ta": "மிகவும் வருந்துகிறேன். யாருக்காவது ஆபத்து என்றால் உடனே 112 ஐ அழையுங்கள். மிகவும் கடினமான நேரத்தில் இருந்தால், டெலி மானஸ் 14416 இல் இரவும் பகலும் இலவசமாகப் பேசலாம். இந்த உரையாடலை எங்கள் குழுவில் ஒருவரிடம் ஒப்படைக்கிறேன்.",
     },
+    "unclear_flagged": {
+        "en": "I'm not sure I understood that, so I've asked a person on our team to read it. I can still help with your {brand} delivery (AWB {awb}). {question}",
+        "hinglish": "Main yeh theek se samajh nahi paaya, isliye maine hamari team ke ek vyakti se ise padhne ko kaha hai. Aapki {brand} delivery (AWB {awb}) mein main abhi bhi madad kar sakta hoon. {question}",
+        "hi": "मैं यह ठीक से समझ नहीं पाया, इसलिए मैंने हमारी टीम के एक व्यक्ति से इसे पढ़ने को कहा है। आपकी {brand} डिलीवरी (AWB {awb}) में मैं अब भी मदद कर सकता हूँ। {question}",
+        "ta": "இது எனக்குச் சரியாகப் புரியவில்லை, அதனால் எங்கள் குழுவில் ஒருவரைப் படிக்கச் சொல்லியுள்ளேன். உங்கள் {brand} டெலிவரிக்கு (AWB {awb}) நான் இன்னும் உதவ முடியும். {question}",
+    },
+    "bereavement": {
+        "en": "I'm very sorry for your loss. You don't need to do anything now. A person on our team will take care of AWB {awb}.",
+        "hinglish": "Aapke nuksaan ke liye humein bahut afsos hai. Abhi aapko kuch karne ki zaroorat nahi hai. Hamari team ka ek vyakti AWB {awb} dekh lega.",
+        "hi": "आपके दुख के लिए हमें बहुत अफ़सोस है। अभी आपको कुछ करने की ज़रूरत नहीं है। हमारी टीम का एक व्यक्ति AWB {awb} देख लेगा।",
+        "ta": "உங்கள் இழப்பிற்கு ஆழ்ந்த இரங்கல். இப்போது நீங்கள் எதுவும் செய்ய வேண்டியதில்லை. AWB {awb} ஐ எங்கள் குழுவில் ஒருவர் பார்த்துக்கொள்வார்.",
+    },
     "abuse_close": {
         "en": "I'm sorry for the trouble. I'll stop here. If you need help with this order, you can reach {ops}.",
         "hinglish": "Takleef ke liye maafi. Main yahin rukta hoon. Is order mein madad chahiye toh {ops} se baat kar sakte hain.",
