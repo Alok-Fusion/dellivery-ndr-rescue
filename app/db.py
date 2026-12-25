@@ -137,10 +137,12 @@ def outbox_put(key: str, **f: Any) -> None:
 
 # ---- opt-outs & usage ---------------------------------------------------------
 def is_opted_out(phone_hash: str) -> bool:
-    return bool(q("SELECT 1 FROM optouts WHERE phone_hash=?", (phone_hash,)))
+    return bool(phone_hash) and bool(q("SELECT 1 FROM optouts WHERE phone_hash=?", (phone_hash,)))
 
 
 def add_optout(phone_hash: str, awb: str) -> None:
+    if not phone_hash:
+        return
     x("INSERT OR IGNORE INTO optouts (phone_hash, awb, at) VALUES (?,?,?)", (phone_hash, awb, now()))
 
 

@@ -36,6 +36,10 @@ Then open `/console`, click **+ Test NDR** and chat as the customer in the tab t
 | G2 brand config | [brands.json](brands.json): allowed actions and languages per brand (`tone` is stored but not yet used by the templates) |
 | Bonus | Pincode serviceability check before the address write; replies in Tamil and Hindi script |
 
+## Guardrails
+
+[app/guard.py](app/guard.py) cleans every message before anything reads or stores it: 1,000 characters at most, no invisible characters, card numbers, CVVs and OTPs removed, no markup in addresses. Replies come only from templates and every write needs a confirmed plan, so prompt injection has nothing to act on. Threats, self-harm and emergencies go to a person with 112 and Tele MANAS (14416). STOP covers all of the customer's parcels and binds the desk too. A webhook is only a hint: the NDR is fetched from the TMS before anyone is messaged. Attack cases are in [tests/test_guardrails.py](tests/test_guardrails.py).
+
 ## Tests and eval
 ```powershell
 python -m pytest -q

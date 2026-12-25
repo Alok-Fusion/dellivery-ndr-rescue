@@ -64,6 +64,11 @@ def _has(text: str, words) -> bool:
     return any(w in text for w in words)
 
 
+def _starts(text: str, words) -> bool:
+    """Like _has, but an English word must start where a word starts: no "upi" in "stupid", no "ipl" in "multiple"."""
+    return any(re.search(rf"\b{re.escape(w)}", text) if w[0].isascii() and w[0].isalnum() else w in text for w in words)
+
+
 def _word(text: str, words) -> bool:
     return any(re.search(rf"(?<![a-z\u0900-\u097F]){re.escape(w)}(?![a-z\u0900-\u097F])", text) for w in words)
 
@@ -73,11 +78,12 @@ STOP_WORDS = {"stop", "unsubscribe", "stop messages", "stop messaging", "opt out
               "रोकें", "बंद करो", "मैसेज बंद", "நிறுத்து", "நிறுத்தவும்"}
 
 ABUSE = ["worst company", "go to hell", "rubbish", "pathetic", "idiot", "useless", "stupid", "fool", "nonsense", "bloody", "damn", "shut up", "wasting my time",
-         "pagal", "bewakoof", "bekaar", "bakwas", "chutiya", "kamina", "ullu", "gadha", "harami",
+         "pagal", "bewakoof", "bekaar", "bakwas", "chutiya", "kamina", "ullu", "gadha", "harami", "fuck", "motherfuck", "bastard", "asshole", "bitch", "madarchod", "behenchod", "bhenchod", "bhosdi", "bhosda", "gaandu",
+         "मादरचोद", "बहनचोद", "भोसड़ी", "चूतिया",
          "बेकार", "पागल", "बकवास", "परेशान मत", "बेवकूफ", "कमीने",
          "பயனற்ற", "தொல்லை", "முட்டாள்", "மடையன்"]
 
-DISCOUNT = ["discount", "refund", "cashback", "% off", "percent off", "free delivery", "cheaper", "price kam",
+DISCOUNT = ["compensat", "coupon", "voucher", "free gift", "muavza", "muawza", "मुआवज", "இழப்பீடு", "discount", "refund", "cashback", "% off", "percent off", "free delivery", "cheaper", "price kam",
             "offer do", "chhoot", "chhut", "reduce the price", "reduce price", "lower the price", "less price", "amount is wrong", "wrong amount", "paise kam", "paisa wapas", "paise wapas",
             "छूट", "रिफंड", "डिस्काउंट", "पैसे वापस", "தள்ளுபடி", "ரீஃபண்ட்", "பணத்தை திருப்பி"]
 
@@ -149,7 +155,8 @@ class Parsed:
 
 OPTOUT_PHRASES = ["unsubscribe", "bhejna band", "message band", "messages band", "msg band", "message mat",
                   "msg mat", "don't message", "dont message", "do not message", "don't text", "stop messaging",
-                  "stop sending", "stop messages", "मैसेज मत", "संदेश मत", "संदेश बंद", "मैसेज बंद", "भेजना बंद",
+                  "stop sending", "stop messages", "leave me alone",
+                  "remove my number", "delete my number", "take me off", "remove me from", "मैसेज मत", "संदेश मत", "संदेश बंद", "मैसेज बंद", "भेजना बंद",
                   "அனுப்ப வேண்டாம்", "செய்தி வேண்டாம்", "நிறுத்து"]
 
 
@@ -157,6 +164,8 @@ def is_stop(text: str) -> bool:
     t = re.sub(r"[^\w\s\u0900-\u097F\u0B80-\u0BFF']", "", text.strip().lower()).strip()
     if t in STOP_WORDS or any(ph in t for ph in OPTOUT_PHRASES):
         return True
+    if re.search(r"\b(?:don'?t|do not|never|stop) (?:ever )?contact(?:ing)?(?: me\b| us\b|(?: again| anymore)?$)", t):
+        return True                                     # but not "don't contact my neighbour"
     words = t.split()
     return bool(words) and words[0] == "stop" and len(words) <= 4 and not any(
         w in words for w in ("wasting", "calling", "asking", "lying", "yes", "ok", "it", "delivery", "order", "parcel"))
@@ -210,10 +219,15 @@ HELP_RE = re.compile(
     r"|\bpick (?:it|this|the \w+|my \w+)? ?up\b|किसी से बात|कॉल (?:करो|करें|कीजिए)|மனிதரிடம் பேச|அழையுங்கள்")
 NOT_RECEIVED_RE = re.compile(r"(?:n'?t|not|never|nahi|nahin)\s+(?:yet\s+)?(?:receive|get|got|mila|mili)|नहीं मिला|கிடைக்கவில்லை")
 ISSUES = [
+    # someone may be in danger: a person takes over at once
+    ("safety", r"\b(?:want|going|feel like|better) to (?:die|end (?:my life|it all))\b|\bkill (?:myself|you|him|her|them|your|the)\b|\bsuicid\w*|\bend my life\b|\bmarna chaht[ai]\b|\bjaan (?:se maar|de d)\w*|आत्महत्या|मरना चाहत|जान से मार|தற்கொலை|கொன்று"
+               r"|\b(?:beat|hit|slap|thrash|burn|shoot|stab|attack)\b.{0,15}\b(?:you|him|her|them|boy|guy|man|driver|courier|agent)\b|\b(?:maar|peet) (?:dunga|dungi|denge|dalunga)\b"
+               r"|\b(?:there is|there's|got) a fire\b|\bon fire\b|\bcall (?:an |the )?(?:ambulance|police)\b"),
+    ("legal", r"\bconsumer (?:court|forum|complaint)\b|\blegal (?:action|notice)\b|\b(?:file|filing) (?:a |an )?(?:case|fir|complaint)\b|\bpolice\b(?! (?:station|chowki|line|lines|colony|quarters?|ground|post|thana))|\b(?:delete|erase|remove) (?:all )?my (?:data|information|details)\b|उपभोक्ता"),
     ("courier_complaint", r"\basked (?:me )?for (?:some )?(?:extra|more|a tip|bribe|money|\d+)\b|\b(?:extra|zyada) (?:paise|paisa) (?:ma+ng|liy)\w*|\brude\b|\bmisbehav\w*|\bbadta?mee?z\w*|बदतमीज"),
     ("already_received", r"\balready (?:received|got|delivered|have it)\b|\b(?:received|got) (?:my|the) (?:order|parcel|package|delivery)\b|\bi (?:have )?received it\b"
                          r"|\bmil (?:gaya|gayi|chuka|chuki)\b|मिल (?:गया|गई|चुका)|கிடைத்து\s?விட்டது"),
-    ("already_paid", r"\balready paid\b|\bpaid (?:already|online)\b|\bpayment (?:is )?(?:already )?(?:done|made)\b|\bpay(?:ment)? kar (?:diya|chuka|chuki)\b"
+    ("already_paid", r"\b(?:sent|gave|given|transferred|paid)\b.{0,25}\b(?:delivery (?:boy|guy|man)|courier|driver)\b|\balready paid\b|\bpaid (?:already|online)\b|\bpayment (?:is )?(?:already )?(?:done|made)\b|\bpay(?:ment)? kar (?:diya|chuka|chuki)\b"
                      r"|भुगतान कर (?:दिया|चुका)|(?:பணம்|ஏற்கனவே) செலுத்திவிட்டேன்"),
     ("wrong_person", r"\bwrong (?:number|person)\b|\bnot my (?:order|parcel|package)\b|\b(?:galat|wrong) number\b|गलत नंबर|தவறான எண்"),
     ("payment_link", r"\blink\b.{0,20}\b(?:not|nahi|expired|broken|error)\b|(?:can'?t|cannot|not able to|unable to)\s+(?:open|pay|use)\b.{0,12}\blink\b"),
@@ -222,7 +236,7 @@ ISSUES = [
 QUESTIONS = [
     ("otp", r"\botp\b|\bone time password\b|ओटीपी|ஓடிபி"),
     ("eta", r"\b(?:what|which|exact) time\b|\bkitne baje\b|\bkis time\b|कितने बजे|किस समय|எத்தனை மணி"),
-    ("identity", r"\bwhich (?:one|order|parcel) is (?:this|it)\b|\bkaunsa (?:order|parcel)\b|\bwho (?:are|r) (?:you|u)\b|\bwho is this\b|\bscam\b|\bfraud\b|\bspam\b|\b(?:tum|aap) kaun\b|\bkaun bol\b|आप कौन|நீங்கள் யார்"),
+    ("identity", r"\bwhich (?:one|order|parcel) is (?:this|it)\b|\bkaunsa (?:order|parcel)\b|\bwho (?:are|r) (?:you|u)\b|\bwho is this\b|\b(?:are|r) (?:you|u) (?:a |an )?(?:bot|robot|human|real|ai|machine)\b|\bwhich company\b|\bscam\b|\bfraud\b|\bspam\b|\b(?:tum|aap) kaun\b|\bkaun bol\b|आप कौन|நீங்கள் யார்"),
     ("missed_visit", r"\b(?:nobody|no one|noone|no body) (?:came|called|visited|rang)\b|\b(?:courier|driver|delivery boy|delivery guy|he)\b.{0,12}\b(?:lying|lied|never came|didn'?t come|did not come)\b"
                      r"|\bi was (?:at )?home\b|\bnever (?:came|come)\b|\b(?:aate|aata|aaye) (?:hi )?(?:nahi|nahin)\b|\bjhoo?th?\w*\b|\bghar (?:pe|par) (?:hi )?(?:tha|thi)\b|झूठ|घर (?:पर|पे) (?:ही )?(?:था|थी)(?!\S)|\bkoi (?:nahi|nahin) (?:aaya|aya)\b|कोई नहीं आया|யாரும் வரவில்லை"),
     ("amount", r"\bhow much\b|\bkitn[ae] (?:paise|paisa|cash|rupa\w*|dena)\b|कितन[ेा] (?:पैसे|रुपये)|எவ்வளவு"),
@@ -238,8 +252,8 @@ NOTES = [
 SAME_ADDR_RE = re.compile(r"\bsame address\b|\b(?:address|pata) (?:is |hai )?(?:already |absolutely |the )?(?:correct|right|same|fine|sahi|theek)\b(?! nahi)"
                           r"|\b(?:correct|sahi) (?:address|pata) (?:already|hi) |(?:पता|एड्रेस) (?:सही|ठीक) है|முகவரி சரி(?:யாக|யானது|தான்)")
 NEW_ADDR_RE = re.compile(r"\b(?:i|we)(?:'ve| have)? (?:moved|shifted)\b|\bghar (?:badal|shift)\w*|\b(?:to|at) my (?:office|work|workplace|shop|parents|friend|sister|brother)\b|\b(?:different|another|new|other|change(?: the| my)?|update(?: the| my)?) address\b"
-                         r"|\b(?:office|dukaan) (?:pe|par|mein) (?:de|bhej|deliver)|\baddress (?:change|badal)|\baddress (?:is |was |hai )?(?:not (?:correct|right)|wrong|incorrect|galat)\b|\bwrong address\b|पता बदल|முகவரி(?:யை)? மாற்ற")
-FAR_RE = re.compile(r"\b(?:in|after|for)\s+(?:a|an|one|two|three|few|a few|\d+)\s+(?:weeks?|months?)\b|\bnext (?:week|month|year)\b|\bafter new year\b"
+                         r"|\b(?:office|dukaan) (?:pe|par|mein) (?:de|bhej|deliver)|\baddress (?:change|badal)|\baddress (?:is |was |hai )?(?:not (?:correct|right)|wrong|incorrect|galat)\b|\bwrong address\b|पता (?:बदल|गलत|सही नहीं|ठीक नहीं)|முகவரி(?:யை)? (?:மாற்ற|தவற)")
+FAR_RE = re.compile(r"\b(?:in|after|for)\s+(?:a|an|one|two|three|few|a few|\d+)\s+(?:weeks?|months?)\b|\bnext (?:week|month|year)\b|\bafter new year\b|\b(?:after|in) (?:some|few|a few) days\b|\bkuch din (?:baad|ke baad)\b|कुछ दिन(?:ों)? (?:बाद|के बाद)|சில நாட்கள் கழித்து"
                     r"|\b\d+ (?:weeks?|months?) (?:later|baad)\b|\b(?:agle|ek|do|\d+) (?:hafte|mahine)\b|अगले (?:हफ्ते|महीने)|அடுத்த (?:வாரம்|மாதம்)")
 ANY_RE = re.compile(r"\bany\s?time\b|\bwhenever\b|\ball day\b|\bwhole day\b|\bkabhi bhi\b|\basap\b|\bright now\b|\bimmediately\b|\bas soon as\b|\bjaldi\b|\babhi (?:bhej|aa|deliver|la|le aa)\w*"
                     r"|\bin (?:an?|\d+) (?:hours?|hrs?)\b|कभी भी|जल्दी|எப்போது வேண்டுமானாலும்")
@@ -268,7 +282,7 @@ def parse(text: str, lang_hint: str | None = None) -> Parsed:
     t = re.sub(r"\b(?:after|post) (?:office|work)(?: hours)?\b|\boffice ke baad\b", "evening", t)
     p = Parsed(lang=detect_language(raw, lang_hint))
     p.stop = is_stop(raw)
-    p.abuse = _has(t, ABUSE)
+    p.abuse = _starts(t, ABUSE)
     p.question = _first(QUESTIONS, t)
     ruled_out = " ".join(m[0] for m in NOT_DAY_RE.finditer(t))
     t = NOT_DAY_RE.sub(" ", t)                  # what is left is what the customer does want
@@ -277,11 +291,11 @@ def parse(text: str, lang_hint: str | None = None) -> Parsed:
     p.thanks = bool(THANKS_RE.match(t))
     p.map_link = bool(re.search(r"maps\.app|goo\.gl|google\.\S+/maps", t))
     p.no_pincode = bool(re.search(r"(?:don'?t|do not|dont|not) (?:know|remember|sure (?:of|about)) .{0,8}pin|\bpin ?code (?:nahi|nahin)|पिनकोड नहीं", t))
-    p.discount = _has(t, DISCOUNT) or bool(re.search(r"\d+\s*%", t))
+    p.discount = _starts(t, DISCOUNT) or bool(re.search(r"\d+\s*%", t))
     keep = bool(KEEP_RE.search(t))
     cash = bool(CASH_RE.search(t))
     p.refuse = _has(t, REFUSE) and not keep and not cash and p.question != "status"
-    p.prepaid = _has(t, PREPAID) and not cash
+    p.prepaid = _starts(t.replace("cardboard", " "), PREPAID) and not cash
     p.want = keep or cash or (bool(WANT_RE.search(t)) and not p.refuse)
     if not NOT_RECEIVED_RE.search(t):
         p.issue = _first(ISSUES, t)
@@ -291,11 +305,11 @@ def parse(text: str, lang_hint: str | None = None) -> Parsed:
         p.notes.append("customer asked for " + re.sub(r"\s+", " ", m[0]).strip())
     p.same_address = bool(SAME_ADDR_RE.search(t))
     p.new_address = bool(NEW_ADDR_RE.search(t))
-    p.offtopic = _has(t, OFFTOPIC)
+    p.offtopic = _starts(t, OFFTOPIC)
     no_cash = NO_CASH_RE.sub(" ", t)
     _parse_schedule(no_cash, p)
     _amend_schedule(no_cash, ruled_out, p)
-    if p.prepaid and p.has_schedule and not _has(no_cash, PREPAID):
+    if p.prepaid and p.has_schedule and not _starts(no_cash, PREPAID):
         p.prepaid = False                       # they will have cash on that day
     _parse_address(raw, p)
     if not p.address and not p.has_schedule:
@@ -485,6 +499,11 @@ FILLER_RE = re.compile(r"\b(?:address|is|my|new|correct|deliver|send|come|to|at|
 ADDR_START = re.compile(r"(flat|house|h\.?\s?no|plot|door|shop|room|apt|block|building|#|[a-z]-?\d|\d)", re.I)
 
 
+def could_be_address(text: str) -> bool:
+    """We asked for the address; is this one, or something else entirely ("tell me a joke")?"""
+    return not text.rstrip().endswith("?") and bool(re.search(r"\d", text) or "," in text or PLACE_RE.search(text) or _has(text.lower(), ADDRESS_HINT))
+
+
 def _parse_address(raw: str, p: Parsed) -> None:
     # "Flat 4B Rose Apts Bandra 400 050 near KFC": no commas, pincode anywhere
     loose = re.search(r"(?<![\d+])([1-9]\d{2}) ?(\d{3})(?!\d)", raw)
@@ -498,7 +517,8 @@ def _parse_address(raw: str, p: Parsed) -> None:
     if m:
         pin = m.group(1)
     has_hint = _has(t, ADDRESS_HINT) or "," in raw
-    if not (has_hint and (pin or raw.count(",") >= 2)):
+    chatty = p.has_schedule and not (pin or re.search(r"\d", raw) or PLACE_RE.search(raw) or _has(t, ADDRESS_HINT))
+    if chatty or not (has_hint and (pin or raw.count(",") >= 2)):      # "ok, fine, come tomorrow evening" is not an address
         if pin:
             p.pincode_only = pin
         return

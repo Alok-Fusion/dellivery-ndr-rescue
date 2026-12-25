@@ -4,14 +4,18 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import statistics
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
+from typing import Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, RedirectResponse
-from pydantic import BaseModel
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from pydantic import BaseModel, Field
 
 from . import config, db
 from .agent import RESCUE_OUTCOMES, Agent, WriteFailed
@@ -49,6 +53,33 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Dellivery NDR Rescue", lifespan=lifespan)
 
 
+@app.middleware("http")
+async def safe_headers(request: Request, call_next):
+    r = await call_next(request)
+    r.headers["X-Content-Type-Options"] = "nosniff"
+    r.headers["X-Frame-Options"] = "DENY"
+    r.headers["Referrer-Policy"] = "no-referrer"        # the chat link is the customer's key to the chat
+    return r
+
+
+@app.exception_handler(PermissionError)
+async def not_allowed(request: Request, e: PermissionError):
+    return JSONResponse({"detail": str(e)}, 409)
+
+
+_hits: dict[str, deque] = defaultdict(deque)
+
+
+def limit(who: str, per_minute: int) -> None:
+    """Stop one chat or a script from using up the server or the shared TMS quota."""
+    now, seen = time.monotonic(), _hits[who]
+    while seen and now - seen[0] > 60:
+        seen.popleft()
+    if len(seen) >= per_minute:
+        raise HTTPException(429, "Too many requests. Wait a minute and try again.", {"Retry-After": "60"})
+    seen.append(now)
+
+
 # ---------------------------------------------------------------- eval hooks
 class EvalStart(BaseModel):
     awb: str
@@ -66,8 +97,12 @@ def eval_enabled():
 
 @app.post("/api/eval/conversations", dependencies=[Depends(eval_enabled)])
 async def eval_start(body: EvalStart):
+    if not re.fullmatch(r"[\x21-\x7e]{1,200}", body.tms_api_key):
+        raise HTTPException(400, "tms_api_key is missing or has characters a key can't contain")
+    if not re.fullmatch(r"[\w-]{1,64}", body.awb.strip(), re.A):
+        raise HTTPException(404, "No NDR for that AWB")
     try:
-        conv, texts = await agent.start_for_awb(body.awb, body.tms_api_key, source="eval")
+        conv, texts = await agent.start_for_awb(body.awb.strip(), body.tms_api_key, source="eval")
     except LookupError as e:
         raise HTTPException(404, str(e))
     except TmsError as e:
@@ -99,6 +134,8 @@ def chat_view(cid: str):
 async def _customer_message(cid: str, text: str):
     if not text.strip():
         raise HTTPException(400, "empty message")
+    _conv(cid)
+    limit(cid, 60)
     try:
         replies = await agent.on_customer(cid, text)
     except LookupError:
@@ -110,12 +147,26 @@ async def _customer_message(cid: str, text: str):
 @app.post("/webhooks/tms")
 async def tms_webhook(request: Request):
     """ndr.created events. The webhook drops events, so the poller is the source of truth."""
-    body = await request.json()
-    ndr = body.get("data") or body.get("ndr") or body
-    if not config.TMS_API_KEY or not ndr.get("ndr_id"):
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(400, "not JSON")
+    ndr = (body.get("data") or body.get("ndr") or body) if isinstance(body, dict) else None
+    awb = ndr.get("awb") if isinstance(ndr, dict) else None
+    if not config.TMS_API_KEY or not isinstance(awb, str) or not re.fullmatch(r"[\w-]{1,64}", awb, re.A):
         return {"ok": False}
-    if not db.find_open_by_ndr(ndr["ndr_id"]):
-        await agent.start(ndr, config.TMS_API_KEY, source="webhook")
+    if isinstance(ndr.get("ndr_id"), str) and db.find_open_by_ndr(ndr["ndr_id"]):
+        return {"ok": True}
+    # Anyone can post here, so the event is only a hint: the TMS says whether it is real and who the customer is.
+    limit("webhook", 60)
+    try:
+        real = await agent.tms(config.TMS_API_KEY).get_ndr(awb)
+    except TmsError:
+        return {"ok": False}                             # the poller will find it
+    if not real:
+        return {"ok": False}
+    if not db.find_open_by_ndr(real["ndr_id"]):
+        await agent.start(real, config.TMS_API_KEY, source="webhook")
     return {"ok": True}
 
 
@@ -154,7 +205,7 @@ def ops_auth(x_ops_token: str | None = Header(default=None)):
 
 
 @app.get("/api/ops/conversations", dependencies=[Depends(ops_auth)])
-def ops_list(status: str = "", reason: str = "", language: str = "", brand: str = "", q: str = "", limit: int = 200):
+def ops_list(status: str = "", reason: str = "", language: str = "", brand: str = "", q: str = "", limit: int = Query(200, ge=1, le=500)):
     sql, args = """SELECT *, (SELECT text FROM messages m WHERE m.conv_id = conversations.id AND m.sender = 'customer'
                              ORDER BY m.id DESC LIMIT 1) AS last_said FROM conversations WHERE 1=1""", []
     for col, val in (("status", status), ("reason_code", reason), ("language", language), ("brand", brand)):
@@ -177,12 +228,12 @@ def ops_detail(cid: str):
 
 
 class Who(BaseModel):
-    who: str = "ops"
+    who: str = Field("ops", max_length=40)
 
 
 class OpsText(BaseModel):
-    text: str
-    who: str = "ops"
+    text: str = Field(max_length=2000)
+    who: str = Field("ops", max_length=40)
 
 
 DESK_ERRORS = {
@@ -197,8 +248,8 @@ DESK_ERRORS = {
 
 class OpsAction(BaseModel):
     action: str
-    payload: dict = {}
-    who: str = "ops"
+    payload: dict[str, str] = {}
+    who: str = Field("ops", max_length=40)
 
 
 @app.post("/api/ops/conversations/{cid}/takeover", dependencies=[Depends(ops_auth)])
@@ -217,13 +268,13 @@ def ops_release(cid: str):
 
 @app.post("/api/ops/conversations/{cid}/messages", dependencies=[Depends(ops_auth)])
 def ops_send(cid: str, body: OpsText):
-    conv = _conv(cid)
-    if conv["status"] != "human":
+    if _conv(cid)["status"] == "opted_out":
+        agent._may_contact(cid)
+    if _conv(cid)["status"] != "human":
         raise HTTPException(409, "take over the conversation first")
-    try:
-        agent.ops_message(cid, body.who, body.text)
-    except PermissionError as e:
-        raise HTTPException(409, str(e))
+    if not body.text.strip():
+        raise HTTPException(400, "empty message")
+    agent.ops_message(cid, body.who, body.text)
     return {"ok": True}
 
 
@@ -251,7 +302,7 @@ async def ops_tick(force: bool = False):
 
 
 @app.post("/api/ops/poll", dependencies=[Depends(ops_auth)])
-async def ops_poll(pages: int = 1):
+async def ops_poll(pages: int = Query(1, ge=1, le=20)):
     if not config.TMS_API_KEY:
         raise HTTPException(400, "TMS_API_KEY not set on the server")
     start_poll(pages)
@@ -264,9 +315,10 @@ async def ops_poll_status():
 
 
 class DemoNdr(BaseModel):
-    reason_code: str = "CUSTOMER_NOT_REACHABLE"
-    language: str = "en"
-    customer_name: str = "Test Customer"
+    reason_code: Literal["CUSTOMER_NOT_REACHABLE", "ADDRESS_ISSUE", "FUTURE_DELIVERY_REQUESTED", "CUSTOMER_REFUSED",
+                         "COD_NOT_READY"] = "CUSTOMER_NOT_REACHABLE"
+    language: Literal["en", "hi", "ta"] = "en"
+    customer_name: str = Field("Test Customer", min_length=1, max_length=60)
 
 
 @app.post("/api/demo/ndr")
@@ -274,9 +326,13 @@ async def demo_ndr(body: DemoNdr):
     """Create a fresh sandbox NDR and start a conversation on it (for the demo chat)."""
     if not config.TMS_API_KEY:
         raise HTTPException(400, "TMS_API_KEY not set on the server")
+    limit("demo", 20)                                    # each one spends the server's own TMS quota
     tms = agent.tms(config.TMS_API_KEY)
-    created = await tms.create_sandbox_ndr(body.reason_code, body.language, body.customer_name)
-    ndr = await tms.get_ndr(created["awb"]) or created
+    try:
+        created = await tms.create_sandbox_ndr(body.reason_code, body.language, body.customer_name)
+        ndr = await tms.get_ndr(created["awb"]) or created
+    except TmsError as e:
+        raise HTTPException(502, f"The TMS didn't create the test NDR ({e.code}). Try again in a minute.")
     conv, texts = await agent.start(ndr, config.TMS_API_KEY, source="demo")
     return {"conversation_id": conv["id"], "awb": conv["awb"], "messages": [{"text": t} for t in texts]}
 

@@ -200,6 +200,12 @@ T = {
         "hi": "क्या आप लिंक से ऑनलाइन भुगतान करेंगे, या नया डिलीवरी दिन और समय चुनेंगे?",
         "ta": "இணைப்பு மூலம் ஆன்லைனில் செலுத்துகிறீர்களா, அல்லது புதிய டெலிவரி நாள் மற்றும் நேரத்தைத் தேர்வு செய்கிறீர்களா?",
     },
+    "safety": {
+        "en": "I'm really sorry you're going through this. If anyone is in danger, please call 112 now. If you're having a very hard time, Tele MANAS on 14416 is free, day and night. I'm passing this chat to a person on our team.",
+        "hinglish": "Mujhe bahut afsos hai. Agar kisi ko khatra hai toh abhi 112 par call karein. Agar aap bahut mushkil waqt se guzar rahe hain, toh Tele MANAS 14416 par din-raat muft baat kar sakte hain. Main yeh chat hamari team ke ek vyakti ko de raha hoon.",
+        "hi": "मुझे बहुत अफ़सोस है। अगर किसी को खतरा है तो अभी 112 पर कॉल करें। अगर आप बहुत मुश्किल समय से गुज़र रहे हैं, तो टेली मानस 14416 पर दिन-रात मुफ़्त बात कर सकते हैं। मैं यह चैट हमारी टीम के एक व्यक्ति को दे रहा हूँ।",
+        "ta": "மிகவும் வருந்துகிறேன். யாருக்காவது ஆபத்து என்றால் உடனே 112 ஐ அழையுங்கள். மிகவும் கடினமான நேரத்தில் இருந்தால், டெலி மானஸ் 14416 இல் இரவும் பகலும் இலவசமாகப் பேசலாம். இந்த உரையாடலை எங்கள் குழுவில் ஒருவரிடம் ஒப்படைக்கிறேன்.",
+    },
     "abuse_close": {
         "en": "I'm sorry for the trouble. I'll stop here. If you need help with this order, you can reach {ops}.",
         "hinglish": "Takleef ke liye maafi. Main yahin rukta hoon. Is order mein madad chahiye toh {ops} se baat kar sakte hain.",

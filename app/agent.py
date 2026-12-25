@@ -13,7 +13,7 @@ import logging
 import re
 from datetime import date, datetime, timedelta
 
-from . import brands, config, db, i18n, llm, nlu
+from . import brands, config, db, guard, i18n, llm, nlu
 from .pii import phone_hash, show_phone
 from .tms import TmsClient, TmsError
 
@@ -110,18 +110,21 @@ class Agent:
             conv = db.get_conversation(cid)
             if not conv:
                 raise LookupError(cid)
+            text, secret = guard.redact(guard.clean(text))
             db.add_message(cid, "customer", text)
             first = conv["last_customer_at"] is None
             db.update_conversation(cid, last_customer_at=db.now())
             if first:
                 db.add_event(conv["awb"], cid, "CUSTOMER_REPLIED")
-            return await self._handle(conv, text)
+            return await self._handle(conv, text, secret)
 
-    async def _handle(self, conv: dict, text: str) -> list[str]:
+    async def _handle(self, conv: dict, text: str, secret: bool = False) -> list[str]:
         status = conv["status"]
-        if status == "opted_out":
+        if status == "opted_out" or db.is_opted_out(conv["phone_hash"]):
             return []                                   # never message an opted-out customer again
         p = nlu.parse(text, conv["language"])
+        if secret:                                      # they typed a card number, CVV or OTP: warn, whatever else they said
+            p.question, p.prepaid, p.pincode_only = "otp", False, None
         wants_lang = nlu.asked_language(text, conv["language"])
         p.lang = wants_lang or p.lang
         if p.lang != conv["language"] and not p.stop and len(text.strip()) > 3:
@@ -133,12 +136,19 @@ class Agent:
         if status == "human":
             return []                                   # an ops agent is replying
         if status == "closed":
-            return self._handoff(conv, "asked_for_person", i18n.t("handoff", lang, awb=conv["awb"])) if p.help else []
+            if p.help or p.issue:
+                return self._handoff(conv, p.issue or "asked_for_person", self._handoff_text(conv, p.issue))
+            if p.abuse or not (p.has_details or p.refuse or p.prepaid):
+                return []
+            db.update_conversation(conv["id"], status="open", outcome=None, close_reason=None, resolved_at=None)
+            db.add_event(conv["awb"], conv["id"], "RESUMED_BY_CUSTOMER")     # they calmed down and want the parcel
         if status == "needs_ops":
             if conv["close_reason"] != "no_reply":
                 return []
             db.update_conversation(conv["id"], status="open", close_reason=None)
             db.add_event(conv["awb"], conv["id"], "RESUMED_BY_CUSTOMER")
+        if p.issue == "safety":
+            return self._handoff(conv, "safety", i18n.t("safety", lang))
         if status == "resolved" and (p.thanks or p.yes) and not p.has_details and not p.refuse:
             return self._say(conv, [i18n.t("welcome", lang, outcome=self._outcome_text(conv))])
         if status == "resolved" and p.discount:
@@ -152,7 +162,7 @@ class Agent:
         if status == "resolved":
             return self._say(conv, [i18n.t("already_done", lang, outcome=self._outcome_text(conv),
                                            ops=self._ops(conv))])
-        if p.abuse:
+        if p.abuse and not (p.has_details or p.issue or p.help):     # angry, but still telling us when to come: just help
             db.update_conversation(conv["id"], status="closed", outcome="closed_abuse", close_reason="abuse",
                                    resolved_at=db.now())
             db.add_event(conv["awb"], conv["id"], "CLOSED_POLITELY", "abusive message; no write-back")
@@ -161,7 +171,7 @@ class Agent:
         pending = json.loads(conv["pending_json"] or "{}")
         has_day = p.day_offset is not None or p.weekday is not None or p.day_of_month is not None
         if p.issue or (p.help and not has_day and not p.address):
-            return self._handoff(conv, p.issue or "asked_for_person", i18n.t("handoff", lang, awb=conv["awb"]))
+            return self._handoff(conv, p.issue or "asked_for_person", self._handoff_text(conv, p.issue))
         if p.notes and not p.address and pending.get("action") != "address_update":
             pending["notes"] = sorted({*pending.get("notes", []), *p.notes})
             self._set(conv, conv["state"], pending)
@@ -215,6 +225,8 @@ class Agent:
 
     async def _collect(self, conv: dict, p: nlu.Parsed, pending: dict, text: str) -> list[str]:
         lang = conv["language"]
+        if p.question == "otp" and not p.has_details:
+            return self._say(conv, [i18n.t("otp", lang, question=self._question(conv, pending))])
         if p.discount:
             said = self._say(conv, [i18n.t("no_promise", lang, brand=conv["brand"])])
             return said + (self._schedule(conv, p, pending) if p.has_schedule else [])   # they also gave a slot
@@ -226,6 +238,10 @@ class Agent:
         addr_mode = pending.get("action") == "address_update"
         if p.address or (addr_mode and awaiting and not (p.map_link or p.no_pincode or p.question in ("otp", "identity"))) or (p.pincode_only and (addr_mode or conv["reason_code"] == "ADDRESS_ISSUE")):
             return await self._address(conv, p, pending, text)
+        if (conv["reason_code"] == "ADDRESS_ISSUE" and not pending and not p.has_schedule and not p.question and len(text) < 160
+                and re.search(r"\d", text) and nlu.PLACE_RE.search(text)
+                and not re.search(r"\b(?:not|same|rest|instead|nahi|nahin)\b", text, re.I)):       # we asked for the address: "House 12, Gandhi Nagar"
+            return await self._address(conv, p, {"action": "address_update", "await": "line1"}, text)
         if p.new_address:
             self._set(conv, "collect", {"action": "address_update", "await": "line1"})
             return self._say(conv, [i18n.t("ask_address", lang)])
@@ -345,6 +361,8 @@ class Agent:
         if awaiting == "landmark" and "landmark" not in p.address and not p.pincode_only:
             pend["landmark"] = "" if (p.no_landmark or p.no) else re.sub(
                 r"^(landmark|near|लैंडमार्क)\s*[:\-]?\s*", "", text.strip(" ."), flags=re.I)
+        if awaiting == "line1" and "line1" not in p.address and not p.pincode_only and not nlu.could_be_address(text):
+            return self._ask_again(conv, i18n.t("ask_address", lang))
         if awaiting == "line1" and "line1" not in p.address and not p.pincode_only:
             pend["line1"] = text.strip(" .")
         if awaiting == "pincode" and not p.address and not p.pincode_only:
@@ -353,6 +371,11 @@ class Agent:
                 pend["landmark"] = near[1].strip(" .")
         if pend.get("line1") and conv["city"]:       # the city has its own field
             pend["line1"] = re.sub(rf",\s*{re.escape(conv['city'])}$", "", pend["line1"], flags=re.I)
+        for part, limit in (("line1", 160), ("landmark", 80), ("city", 40)):
+            if part in pend:
+                pend[part] = guard.address_field(pend[part], limit)
+        if not pend.get("line1"):
+            pend.pop("line1", None)
         pend.pop("await", None)
         if "line1" not in pend:
             pend["await"] = "line1"
@@ -535,6 +558,11 @@ class Agent:
     async def _opt_out(self, conv: dict) -> list[str]:
         lang = conv["language"]
         db.add_optout(conv["phone_hash"], conv["awb"])
+        if conv["phone_hash"]:                          # the same person may have other parcels in progress
+            for other in db.q("SELECT id, awb FROM conversations WHERE phone_hash=? AND id<>? AND status IN ('open','human','needs_ops','closed')",
+                              (conv["phone_hash"], conv["id"])):
+                db.update_conversation(other["id"], status="opted_out", outcome="opt_out", close_reason="opted_out_elsewhere")
+                db.add_event(other["awb"], other["id"], "SKIPPED_OPTED_OUT", "opted out on another order; not messaged again")
         db.update_conversation(conv["id"], status="opted_out", outcome="opt_out", close_reason="stop",
                                resolved_at=db.now())
         try:
@@ -548,14 +576,21 @@ class Agent:
         db.add_event(conv["awb"], conv["id"], "HANDED_TO_OPS", reason)
         return self._say(conv, [text]) if text else []
 
+    def _handoff_text(self, conv: dict, issue: str | None) -> str:
+        return i18n.t("safety" if issue == "safety" else "handoff", conv["language"], awb=conv["awb"])
+
+    def _ask_again(self, conv: dict, text: str) -> list[str]:
+        """Repeat a question, but hand over instead of asking a fourth time."""
+        said = [m["text"] for m in db.messages(conv["id"]) if m["sender"] == "agent"]
+        if said[-3:] == [text] * 3:
+            return self._handoff(conv, "stuck", i18n.t("handoff", conv["language"], awb=conv["awb"]))
+        return self._say(conv, [text])
+
     def _redirect(self, conv: dict, key: str = "unclear") -> list[str]:
         lang = conv["language"]
         q = self._question(conv, json.loads(conv["pending_json"] or "{}"))
         text = i18n.t(key, lang, brand=conv["brand"], awb=conv["awb"], question=q)
-        said = [m["text"] for m in db.messages(conv["id"]) if m["sender"] == "agent"]
-        if said[-3:] == [text] * 3:                    # going in circles: a person should take it
-            return self._handoff(conv, "stuck", i18n.t("handoff", lang, awb=conv["awb"]))
-        return self._say(conv, [text])
+        return self._ask_again(conv, text)             # going in circles: a person should take it
 
     def _question(self, conv: dict, pending: dict) -> str:
         """What we are waiting for the customer to answer."""
@@ -587,27 +622,32 @@ class Agent:
                 handed += 1
         return {"reminders_sent": sent, "handed_to_ops": handed}
 
-    def takeover(self, cid: str, who: str) -> None:
+    def _may_contact(self, cid: str) -> dict:
+        """STOP is final, for the desk as well as the bot."""
         conv = db.get_conversation(cid)
+        if conv["status"] == "opted_out" or db.is_opted_out(conv["phone_hash"]):
+            raise PermissionError("This customer sent STOP, so nobody can message them or change this order here.")
+        return conv
+
+    def takeover(self, cid: str, who: str) -> None:
+        conv = self._may_contact(cid)
         db.update_conversation(cid, status="human", takeover_by=who)
         db.add_event(conv["awb"], cid, "HUMAN_TAKEOVER", who)
 
     def release(self, cid: str) -> None:
-        conv = db.get_conversation(cid)
+        conv = self._may_contact(cid)
         db.update_conversation(cid, status="open", takeover_by=None, close_reason=None)
         db.add_event(conv["awb"], cid, "RETURNED_TO_AGENT")
 
     def ops_message(self, cid: str, who: str, text: str) -> None:
-        conv = db.get_conversation(cid)
-        if conv["status"] == "opted_out":
-            raise PermissionError("customer opted out")
+        conv = self._may_contact(cid)
         db.add_message(cid, "ops", text)
         db.update_conversation(cid, last_agent_at=db.now())
         db.add_event(conv["awb"], cid, "OPS_MESSAGE", who)
 
     async def ops_action(self, cid: str, action: str, payload: dict, who: str) -> dict:
         async with self.lock(cid):
-            conv = db.get_conversation(cid)
+            conv = self._may_contact(cid)
             if action == "reattempt" and not _bookable(payload["date"], payload["slot"]):
                 raise WriteFailed("SLOT_PASSED")
             resp = await self.write_back(conv, action, payload, desk=True)
