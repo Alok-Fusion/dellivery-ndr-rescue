@@ -59,7 +59,11 @@
 <script src="/waybill.js"></script>
 <script>
 const cid = location.pathname.split("/").pop(), $ = id => document.getElementById(id), log = $("log");
-let shown = 0, sending = false;
+let shown = 0, sending = false, atEnd = true;
+/* the keyboard, the booked line or a late font changes the space for messages: keep the newest one in view unless the customer scrolled up */
+const pin = () => { if (atEnd) log.scrollTop = log.scrollHeight; };
+log.onscroll = () => { atEnd = log.scrollHeight - log.scrollTop - log.clientHeight < 40; };
+new ResizeObserver(pin).observe(log); document.fonts?.addEventListener("loadingdone", pin);
 /* text nodes only, so nothing a customer types can become markup */
 function bubble(m) {
   const li = document.createElement("li"), p = document.createElement("p"), at = document.createElement("small"); li.className = m.sender;
