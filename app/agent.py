@@ -131,12 +131,16 @@ class Agent:
         if status == "human":
             return []                                   # an ops agent is replying
         if status == "closed":
-            return []
+            return self._handoff(conv, "asked_for_person", i18n.t("handoff", lang, awb=conv["awb"])) if p.help else []
         if status == "needs_ops":
             if conv["close_reason"] != "no_reply":
                 return []
             db.update_conversation(conv["id"], status="open", close_reason=None)
             db.add_event(conv["awb"], conv["id"], "RESUMED_BY_CUSTOMER")
+        if status == "resolved" and (p.help or p.issue or p.refuse or p.not_day or p.new_address or p.has_details):
+            # The bot writes each action once. A change after that is the desk's call, so don't leave a dead end.
+            return self._handoff(conv, "change_after_booking",
+                                 i18n.t("change_request", lang, outcome=self._outcome_text(conv)))
         if status == "resolved":
             return self._say(conv, [i18n.t("already_done", lang, outcome=self._outcome_text(conv),
                                            ops=self._ops(conv))])
@@ -147,16 +151,28 @@ class Agent:
             return self._say(conv, [i18n.t("abuse_close", lang, ops=self._ops(conv))])
 
         pending = json.loads(conv["pending_json"] or "{}")
+        has_day = p.day_offset is not None or p.weekday is not None or p.day_of_month is not None
+        if p.issue or (p.help and not has_day and not p.address):
+            return self._handoff(conv, p.issue or "asked_for_person", i18n.t("handoff", lang, awb=conv["awb"]))
+        if p.notes and not p.address and pending.get("action") != "address_update":
+            pending["notes"] = sorted({*pending.get("notes", []), *p.notes})
+            self._set(conv, conv["state"], pending)
+        if p.question == "missed_visit":
+            db.add_event(conv["awb"], conv["id"], "CUSTOMER_COMPLAINT", "says the courier did not come")
         if conv["state"] == "confirm":
-            if p.yes and not p.has_details and not p.refuse and not p.discount:
+            if p.yes and not p.not_day and not (p.prepaid and pending.get("action") != "prepaid") and not p.has_details and not p.refuse and not p.discount:
                 if pending.get("action") == "reattempt" and not _bookable(pending["date"], pending["slot"]):
                     return self._schedule(conv, nlu.Parsed(lang=lang), pending)   # the slot ended while we waited
                 db.add_event(conv["awb"], conv["id"], "CUSTOMER_CONFIRMED", pending)
                 return await self._execute(conv, pending)
-            if p.no and not p.has_details:
+            if p.want and pending.get("action") == "rto" and not p.has_details:
+                self._set(conv, "collect", {})
+                return self._say(conv, [i18n.t("q_schedule", lang)])
+            if (p.no or p.not_day) and not p.has_details:
                 self._set(conv, "collect", {})
                 return self._say(conv, [i18n.t("ask_change", lang)])
-            if not (p.has_details or p.refuse or p.prepaid or p.discount or p.offtopic):
+            if not (p.has_details or p.refuse or p.prepaid or p.discount or p.offtopic
+                    or p.question or p.new_address or p.same_address):
                 return self._say(conv, [self._confirm_text(conv, pending)])
             # new details: fall through and re-collect
         return await self._collect(conv, p, pending, text)
@@ -164,7 +180,8 @@ class Agent:
     async def _collect(self, conv: dict, p: nlu.Parsed, pending: dict, text: str) -> list[str]:
         lang = conv["language"]
         if p.discount:
-            return self._say(conv, [i18n.t("no_promise", lang, brand=conv["brand"])])
+            said = self._say(conv, [i18n.t("no_promise", lang, brand=conv["brand"])])
+            return said + (self._schedule(conv, p, pending) if p.has_schedule else [])   # they also gave a slot
         if p.refuse and not p.has_schedule:
             return self._propose(conv, {"action": "rto"})
         if p.prepaid:
@@ -173,6 +190,22 @@ class Agent:
         addr_mode = pending.get("action") == "address_update"
         if p.address or (addr_mode and awaiting) or (p.pincode_only and (addr_mode or conv["reason_code"] == "ADDRESS_ISSUE")):
             return await self._address(conv, p, pending, text)
+        if p.new_address:
+            self._set(conv, "collect", {"action": "address_update", "await": "line1"})
+            return self._say(conv, [i18n.t("ask_address", lang)])
+        if not p.has_schedule:
+            if p.same_address:
+                self._set(conv, "collect", {"notes": ["customer says the address is correct"]})
+                return self._say(conv, [i18n.t("keep_address", lang, question=i18n.t("q_schedule", lang))])
+            key = p.question or ("note_added" if p.notes else None)
+            if key == "amount" and not self._fmt(conv)["cod"]:
+                key = "status"
+            if key:
+                return self._say(conv, [i18n.t(key, lang, question=self._question(conv, pending), **self._fmt(conv))])
+            if p.want or p.not_day:
+                keep = {k: v for k, v in pending.items() if k in ("slot", "notes")}
+                self._set(conv, "collect", keep)
+                return self._say(conv, [i18n.t("q_schedule", lang)])
         if p.offtopic and not p.slot:
             return self._redirect(conv)
         if p.has_schedule or pending.get("action") == "reattempt":
@@ -202,16 +235,25 @@ class Agent:
     def _schedule(self, conv: dict, p: nlu.Parsed, pending: dict) -> list[str]:
         lang = conv["language"]
         today = config.now_ist().date()
-        pend = {"action": "reattempt", **{k: v for k, v in pending.items() if k in ("date", "slot", "missed_slot")}}
-        d = nlu.resolve_date(today, p.day_offset, p.weekday)
+        pend = {"action": "reattempt", **{k: v for k, v in pending.items() if k in ("date", "slot", "missed_slot", "notes")}}
+        d = nlu.resolve_date(today, p)
         if d is not None:
             if not _valid_day(today, d):
                 pend.pop("date", None)
+                pend.update({"slot": p.slot} if p.slot else {})
                 self._set(conv, "collect", pend)
                 return self._say(conv, [i18n.t("bad_day", lang, **_range(lang))])
             pend["date"] = d.isoformat()
         missed = pend.pop("missed_slot", None)
-        if p.slot:
+        if p.any_time:                         # "anytime", "asap": offer the first slot that is still open
+            left = _open_slots() if today.weekday() != 6 else []
+            if pend.get("date", today.isoformat()) == today.isoformat() and left:
+                pend.update(date=today.isoformat(), slot=left[0])
+            elif "date" not in pend or pend["date"] == today.isoformat():
+                pend.update(date=_first_day(today, []).isoformat(), slot="morning")
+            else:
+                pend["slot"] = "morning"
+        elif p.slot:
             pend["slot"] = p.slot
         elif missed and d is not None and d != today:
             pend["slot"] = missed              # "afternoon" was over today; they moved the day, not the slot
@@ -263,6 +305,12 @@ class Agent:
                 r"^(landmark|near|लैंडमार्क)\s*[:\-]?\s*", "", text.strip(" ."), flags=re.I)
         if awaiting == "line1" and "line1" not in p.address and not p.pincode_only:
             pend["line1"] = text.strip(" .")
+        if awaiting == "pincode" and not p.address and not p.pincode_only:
+            near = nlu.LANDMARK_PATTERNS[0].match(text.strip())
+            if near:
+                pend["landmark"] = near[1].strip(" .")
+        if pend.get("line1") and conv["city"]:       # the city has its own field
+            pend["line1"] = re.sub(rf",\s*{re.escape(conv['city'])}$", "", pend["line1"], flags=re.I)
         pend.pop("await", None)
         if "line1" not in pend:
             pend["await"] = "line1"
@@ -328,7 +376,8 @@ class Agent:
         try:
             if a == "reattempt":
                 await self.write_back(conv, "reattempt", {"date": pend["date"], "slot": pend["slot"],
-                                                          "note": "NDR rescue: customer confirmed on chat"})
+                                                          "note": "; ".join(["NDR rescue: customer confirmed on chat",
+                                                                             *pend.get("notes", [])])})
                 done = i18n.t("done_reattempt", lang, date=_fmt_date(date.fromisoformat(pend["date"])),
                               slot=i18n.slot_name(pend["slot"], lang), cod=f["cod"])
             elif a == "address_update":
@@ -457,10 +506,18 @@ class Agent:
 
     def _redirect(self, conv: dict) -> list[str]:
         lang = conv["language"]
-        pending = json.loads(conv["pending_json"] or "{}")
-        q = (self._confirm_text(conv, pending) if conv["state"] == "confirm" and pending.get("action")
-             else i18n.t(QUESTION_FOR_REASON.get(conv["reason_code"], "q_schedule"), lang))
-        return self._say(conv, [i18n.t("redirect", lang, brand=conv["brand"], awb=conv["awb"], question=q)])
+        q = self._question(conv, json.loads(conv["pending_json"] or "{}"))
+        text = i18n.t("redirect", lang, brand=conv["brand"], awb=conv["awb"], question=q)
+        said = [m["text"] for m in db.messages(conv["id"]) if m["sender"] == "agent"]
+        if said[-3:] == [text] * 3:                    # going in circles: a person should take it
+            return self._handoff(conv, "stuck", i18n.t("handoff", lang, awb=conv["awb"]))
+        return self._say(conv, [text])
+
+    def _question(self, conv: dict, pending: dict) -> str:
+        """What we are waiting for the customer to answer."""
+        if conv["state"] == "confirm" and pending.get("action"):
+            return self._confirm_text(conv, pending)
+        return i18n.t(QUESTION_FOR_REASON.get(conv["reason_code"], "q_schedule"), conv["language"])
 
     # -------------------------------------------------------- reminders / ops
     async def tick(self, force: bool = False) -> dict:
@@ -586,13 +643,16 @@ def _bookable(day: str, slot: str) -> bool:
     return day > today or (day == today and (slot not in SLOT_END_HOUR or slot in _open_slots()))
 
 
+def _first_day(today: date, left: list[str]) -> date:
+    d = today if left else today + timedelta(days=1)
+    return d + timedelta(days=1) if d.weekday() == 6 else d
+
+
 def _range(lang: str, slot: str | None = None) -> dict:
     """First and last day we can offer, in words, for the message templates."""
     today = config.now_ist().date()
     left = _open_slots()
-    d = today if (slot in left if slot else left) else today + timedelta(days=1)
-    if d.weekday() == 6:
-        d += timedelta(days=1)
+    d = _first_day(today, [s for s in left if slot in (None, s)])
     return {"from_day": i18n.TODAY[lang] if d == today else _fmt_date(d), "max_day": _fmt_date(_max_day(today))}
 
 

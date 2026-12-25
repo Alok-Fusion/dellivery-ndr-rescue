@@ -224,6 +224,49 @@ T = {
         "hi": "नमस्ते {name}, आपके {brand} ऑर्डर (AWB {awb}) की याद दिला रहे हैं। {question} जवाब न मिलने पर हमारी टीम आपको कॉल करेगी।",
         "ta": "வணக்கம் {name}, உங்கள் {brand} ஆர்டர் (AWB {awb}) பற்றிய நினைவூட்டல். {question} பதில் வராவிட்டால் எங்கள் குழு உங்களை அழைக்கும்.",
     },
+    # ---- questions and requests real customers have ----
+    "identity": {
+        "en": "This is Dellivery's automated assistant, about your {brand} order ({item}, AWB {awb}). We never ask for an OTP, PIN or card details in this chat. {question}",
+        "hinglish": "Yeh Dellivery ka automated assistant hai, aapke {brand} order ({item}, AWB {awb}) ke baare mein. Hum is chat mein OTP, PIN ya card details kabhi nahi maangte. {question}",
+        "hi": "यह Dellivery का ऑटोमेटेड असिस्टेंट है, आपके {brand} ऑर्डर ({item}, AWB {awb}) के बारे में। हम इस चैट में OTP, PIN या कार्ड की जानकारी कभी नहीं माँगते। {question}",
+        "ta": "இது Dellivery-இன் தானியங்கி உதவியாளர், உங்கள் {brand} ஆர்டர் ({item}, AWB {awb}) பற்றி. இந்த அரட்டையில் OTP, PIN அல்லது கார்டு விவரங்களை நாங்கள் ஒருபோதும் கேட்பதில்லை. {question}",
+    },
+    "status": {
+        "en": "Your {brand} order (AWB {awb}) could not be delivered on the last attempt, so it needs a new plan. {question}",
+        "hinglish": "Aapka {brand} order (AWB {awb}) pichhli baar deliver nahi ho paaya, isliye naya plan chahiye. {question}",
+        "hi": "आपका {brand} ऑर्डर (AWB {awb}) पिछली बार डिलीवर नहीं हो पाया, इसलिए नया प्लान चाहिए। {question}",
+        "ta": "உங்கள் {brand} ஆர்டர் (AWB {awb}) கடந்த முறை டெலிவரி ஆகவில்லை, எனவே புதிய திட்டம் தேவை. {question}",
+    },
+    "missed_visit": {
+        "en": "I'm sorry about that. I've recorded it for our team. {question}",
+        "hinglish": "Iske liye maaf kijiye. Maine yeh hamari team ke liye note kar liya hai. {question}",
+        "hi": "इसके लिए क्षमा करें। मैंने यह हमारी टीम के लिए दर्ज कर लिया है। {question}",
+        "ta": "இதற்கு மன்னிக்கவும். எங்கள் குழுவுக்காக இதைப் பதிவு செய்துள்ளேன். {question}",
+    },
+    "amount": {
+        "en": "The amount due on this order is Rs {cod}. {question}",
+        "hinglish": "Is order par Rs {cod} dena hai. {question}",
+        "hi": "इस ऑर्डर पर Rs {cod} देना है। {question}",
+        "ta": "இந்த ஆர்டருக்கு Rs {cod} செலுத்த வேண்டும். {question}",
+    },
+    "note_added": {
+        "en": "I'll add that as a note for the courier. {question}",
+        "hinglish": "Main courier ke liye yeh note jod dunga. {question}",
+        "hi": "मैं कूरियर के लिए यह नोट जोड़ दूँगा। {question}",
+        "ta": "கூரியருக்கான குறிப்பாக இதைச் சேர்க்கிறேன். {question}",
+    },
+    "keep_address": {
+        "en": "Thanks, we'll keep the address as it is. {question}",
+        "hinglish": "Theek hai, address wahi rakhenge. {question}",
+        "hi": "ठीक है, पता वही रखेंगे। {question}",
+        "ta": "சரி, முகவரியை அப்படியே வைத்திருப்போம். {question}",
+    },
+    "change_request": {
+        "en": "Right now this order is set to: {outcome}. I'm passing your request to our delivery team; a person will contact you shortly.",
+        "hinglish": "Abhi is order par yeh tay hai: {outcome}. Aapki request hamari delivery team ko de raha hoon; koi jaldi aapse sampark karega.",
+        "hi": "अभी इस ऑर्डर पर यह तय है: {outcome}। आपका अनुरोध हमारी डिलीवरी टीम को दे रहा हूँ; कोई जल्द आपसे संपर्क करेगा।",
+        "ta": "இப்போது இந்த ஆர்டரின் நிலை: {outcome}. உங்கள் கோரிக்கையை எங்கள் டெலிவரி குழுவிடம் ஒப்படைக்கிறேன்; விரைவில் ஒருவர் தொடர்பு கொள்வார்.",
+    },
     "handoff": {
         "en": "I'm passing this to our delivery team; a person will contact you shortly about AWB {awb}.",
         "hinglish": "Main yeh hamari delivery team ko de raha hoon; AWB {awb} ke liye koi jaldi aapse sampark karega.",
