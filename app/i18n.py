@@ -225,6 +225,67 @@ T = {
         "ta": "வணக்கம் {name}, உங்கள் {brand} ஆர்டர் (AWB {awb}) பற்றிய நினைவூட்டல். {question} பதில் வராவிட்டால் எங்கள் குழு உங்களை அழைக்கும்.",
     },
     # ---- questions and requests real customers have ----
+    "unclear": {
+        "en": "Sorry, I didn't understand that. I can help with your {brand} delivery (AWB {awb}). {question} For anything else, reply HELP and a person will contact you.",
+        "hinglish": "Maaf kijiye, main samajh nahi paaya. Main aapke {brand} delivery (AWB {awb}) mein madad kar sakta hoon. {question} Kuch aur ho toh HELP likhein, hamari team aapse baat karegi.",
+        "hi": "क्षमा करें, मैं समझ नहीं पाया। मैं आपकी {brand} डिलीवरी (AWB {awb}) में मदद कर सकता हूँ। {question} कुछ और हो तो HELP लिखें, हमारी टीम आपसे बात करेगी।",
+        "ta": "மன்னிக்கவும், எனக்குப் புரியவில்லை. உங்கள் {brand} டெலிவரி (AWB {awb}) பற்றி உதவ முடியும். {question} வேறு ஏதேனும் என்றால் HELP என்று அனுப்புங்கள், எங்கள் குழு தொடர்பு கொள்ளும்.",
+    },
+    "welcome": {
+        "en": "You're welcome. To recap: {outcome}. If anything changes, just message here.",
+        "hinglish": "Shukriya. Yaad ke liye: {outcome}. Kuch badle toh yahin message karein.",
+        "hi": "धन्यवाद। याद के लिए: {outcome}। कुछ बदले तो यहीं संदेश भेजें।",
+        "ta": "நன்றி. நினைவூட்டல்: {outcome}. ஏதேனும் மாறினால் இங்கேயே செய்தி அனுப்புங்கள்.",
+    },
+    "ask_brand": {
+        "en": "Anything about money is decided by {brand}, not by us, so please ask them. For the delivery itself, you can reach {ops}.",
+        "hinglish": "Paise se judi har baat {brand} tay karta hai, hum nahi, isliye unse poochiye. Delivery ke liye {ops} se baat karein.",
+        "hi": "पैसों से जुड़ी हर बात {brand} तय करता है, हम नहीं, इसलिए उनसे पूछें। डिलीवरी के लिए {ops} से संपर्क करें।",
+        "ta": "பணம் தொடர்பானவற்றை {brand} தான் தீர்மானிக்கும், நாங்கள் அல்ல; அவர்களிடம் கேளுங்கள். டெலிவரிக்கு {ops} ஐ தொடர்பு கொள்ளுங்கள்.",
+    },
+    "eta": {
+        "en": "I can't give an exact time. The courier can come at any time within the slot: morning 9am-12pm, afternoon 12pm-4pm or evening 4pm-8pm. {question}",
+        "hinglish": "Exact time batana mumkin nahi hai. Courier slot ke beech kabhi bhi aa sakta hai: subah 9-12, dopahar 12-4 ya shaam 4-8. {question}",
+        "hi": "सटीक समय बताना संभव नहीं है। कूरियर स्लॉट के बीच कभी भी आ सकता है: सुबह 9-12, दोपहर 12-4 या शाम 4-8। {question}",
+        "ta": "சரியான நேரத்தைச் சொல்ல முடியாது. கூரியர் இந்த நேரத்திற்குள் எப்போது வேண்டுமானாலும் வரலாம்: காலை 9-12, மதியம் 12-4 அல்லது மாலை 4-8. {question}",
+    },
+    "otp": {
+        "en": "Please don't send any OTP, PIN or card details here. We never ask for them in this chat. {question}",
+        "hinglish": "Yahan koi OTP, PIN ya card details na bhejein. Hum is chat mein yeh kabhi nahi maangte. {question}",
+        "hi": "यहाँ कोई OTP, PIN या कार्ड की जानकारी न भेजें। हम इस चैट में यह कभी नहीं माँगते। {question}",
+        "ta": "OTP, PIN அல்லது கார்டு விவரங்களை இங்கே அனுப்ப வேண்டாம். இந்த சாட்டில் அவற்றை நாங்கள் ஒருபோதும் கேட்பதில்லை. {question}",
+    },
+    "no_hurry": {
+        "en": "No hurry. Reply here when you're ready and I'll pick up from where we stopped.",
+        "hinglish": "Koi jaldi nahi. Jab time mile yahin reply karein, hum wahin se aage badhenge.",
+        "hi": "कोई जल्दी नहीं। जब समय मिले यहीं जवाब दें, हम वहीं से आगे बढ़ेंगे।",
+        "ta": "அவசரமில்லை. நேரம் கிடைக்கும்போது இங்கே பதிலளியுங்கள், அங்கிருந்தே தொடரலாம்.",
+    },
+    "no_map": {
+        "en": "I can't open map links. Please type the address: house/flat number, street, landmark and 6-digit pincode.",
+        "hinglish": "Main map link nahi khol sakta. Address likh kar bhejein: ghar number, gali, landmark aur 6 ank ka pincode.",
+        "hi": "मैं मैप लिंक नहीं खोल सकता। कृपया पता लिखकर भेजें: मकान नंबर, गली, लैंडमार्क और 6 अंकों का पिनकोड।",
+        "ta": "வரைபட இணைப்பை என்னால் திறக்க முடியாது. முகவரியைத் தட்டச்சு செய்யுங்கள்: வீட்டு எண், தெரு, அடையாளம், 6 இலக்க பின்கோடு.",
+    },
+    "find_pincode": {
+        "en": "I need the 6-digit pincode to change the address. It's usually on an old bill or parcel. Send it with your house number and street, or reply HELP and a person will contact you.",
+        "hinglish": "Address badalne ke liye 6 ank ka pincode chahiye. Purane bill ya parcel par likha hota hai. Ghar number aur gali ke saath bhejein, ya HELP likhein, hamari team baat karegi.",
+        "hi": "पता बदलने के लिए 6 अंकों का पिनकोड चाहिए। यह अक्सर पुराने बिल या पार्सल पर होता है। मकान नंबर और गली के साथ भेजें, या HELP लिखें, हमारी टीम बात करेगी।",
+        "ta": "முகவரியை மாற்ற 6 இலக்க பின்கோடு தேவை. பழைய பில் அல்லது பார்சலில் இருக்கும். வீட்டு எண், தெருவுடன் அனுப்புங்கள், அல்லது HELP என்று அனுப்பினால் எங்கள் குழு தொடர்பு கொள்ளும்.",
+    },
+    "outcome_reattempt": {
+        "en": "delivery on {date}, {slot}", "hinglish": "delivery {date} ko, {slot}",
+        "hi": "डिलीवरी {date} को, {slot}", "ta": "டெலிவரி {date}, {slot}",
+    },
+    "outcome_address_update": {
+        "en": "address updated", "hinglish": "address update ho gaya", "hi": "पता बदल दिया गया", "ta": "முகவரி மாற்றப்பட்டது",
+    },
+    "outcome_prepaid": {
+        "en": "online payment link sent", "hinglish": "online payment link bhej diya", "hi": "ऑनलाइन भुगतान लिंक भेजा गया", "ta": "ஆன்லைன் கட்டண இணைப்பு அனுப்பப்பட்டது",
+    },
+    "outcome_rto": {
+        "en": "return to seller confirmed", "hinglish": "order seller ko wapas jayega", "hi": "ऑर्डर विक्रेता को वापस जाएगा", "ta": "ஆர்டர் விற்பனையாளருக்குத் திரும்பும்",
+    },
     "identity": {
         "en": "This is Dellivery's automated assistant, about your {brand} order ({item}, AWB {awb}). We never ask for an OTP, PIN or card details in this chat. {question}",
         "hinglish": "Yeh Dellivery ka automated assistant hai, aapke {brand} order ({item}, AWB {awb}) ke baare mein. Hum is chat mein OTP, PIN ya card details kabhi nahi maangte. {question}",
@@ -294,6 +355,15 @@ def t(key: str, lang: str, **kw) -> str:
     lang = lang if lang in LANGS else "en"
     return T[key][lang].format(**kw)
 
+
+# tap-to-answer buttons in the customer's chat; every one of them is plain text the rules understand
+QUICK_CONFIRM = {"en": ["Yes", "Change it"], "hinglish": ["Haan", "Badalna hai"], "hi": ["हाँ", "बदलना है"], "ta": ["ஆம்", "மாற்ற வேண்டும்"]}
+QUICK_SLOT = {"en": {"morning": "Morning", "afternoon": "Afternoon", "evening": "Evening"},
+              "hinglish": {"morning": "Subah", "afternoon": "Dopahar", "evening": "Shaam"},
+              "hi": {"morning": "सुबह", "afternoon": "दोपहर", "evening": "शाम"},
+              "ta": {"morning": "காலை", "afternoon": "மதியம்", "evening": "மாலை"}}
+QUICK_PAY = {"en": "Pay online", "hinglish": "Online pay karunga", "hi": "ऑनलाइन भुगतान", "ta": "ஆன்லைனில் செலுத்த"}
+NO_LANDMARK = {"en": "No landmark", "hinglish": "Koi landmark nahi", "hi": "कोई लैंडमार्क नहीं", "ta": "அடையாளம் இல்லை"}
 
 TODAY = {"en": "today", "hinglish": "aaj", "hi": "आज", "ta": "இன்று"}
 OR = {"en": " or ", "hinglish": " ya ", "hi": " या ", "ta": " அல்லது "}

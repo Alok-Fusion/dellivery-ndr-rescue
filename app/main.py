@@ -91,7 +91,8 @@ def chat_view(cid: str):
     conv = _conv(cid)
     msgs = [m for m in db.messages(cid) if m["sender"] in ("agent", "customer", "ops")]
     return {"conversation_id": cid, "brand": conv["brand"], "awb": conv["awb"], "status": conv["status"],
-            "messages": msgs}
+            "messages": msgs, "city": conv["city"], **_order(conv),
+            "quick_replies": agent.quick_replies(conv)}
 
 
 async def _customer_message(cid: str, text: str):
@@ -153,23 +154,24 @@ def ops_auth(x_ops_token: str | None = Header(default=None)):
 
 @app.get("/api/ops/conversations", dependencies=[Depends(ops_auth)])
 def ops_list(status: str = "", reason: str = "", language: str = "", brand: str = "", q: str = "", limit: int = 200):
-    sql, args = "SELECT * FROM conversations WHERE 1=1", []
+    sql, args = """SELECT *, (SELECT text FROM messages m WHERE m.conv_id = conversations.id AND m.sender = 'customer'
+                             ORDER BY m.id DESC LIMIT 1) AS last_said FROM conversations WHERE 1=1""", []
     for col, val in (("status", status), ("reason_code", reason), ("language", language), ("brand", brand)):
         if val:
             sql += f" AND {col}=?"
             args.append(val)
     if q:
-        sql += " AND (awb LIKE ? OR id LIKE ?)"
-        args += [f"%{q}%", f"%{q}%"]
+        sql += " AND (awb LIKE ? OR id LIKE ? OR customer_name LIKE ? OR brand LIKE ?)"
+        args += [f"%{q.strip()}%"] * 4
     sql += " ORDER BY COALESCE(last_customer_at, last_agent_at, created_at) DESC LIMIT ?"
     rows = db.q(sql, (*args, limit))
-    return [_public(r) for r in rows]
+    return [{**_public(r), "last_said": r["last_said"]} for r in rows]
 
 
 @app.get("/api/ops/conversations/{cid}", dependencies=[Depends(ops_auth)])
 def ops_detail(cid: str):
     conv = _conv(cid)
-    return {**_public(conv), "pending": json.loads(conv["pending_json"] or "{}"),
+    return {**_public(conv), **_order(conv), "pending": json.loads(conv["pending_json"] or "{}"),
             "messages": db.messages(cid), "timeline": db.timeline(conv["awb"])}
 
 
@@ -313,6 +315,9 @@ def metrics() -> dict:
 
 
 # ------------------------------------------------------------------ pages
+NO_CACHE = {"Cache-Control": "no-cache"}     # a deploy must not leave an old page in the browser
+
+
 @app.get("/")
 def root():
     return RedirectResponse("/console")
@@ -320,12 +325,12 @@ def root():
 
 @app.get("/console")
 def console_page():
-    return FileResponse(STATIC / "console.html")
+    return FileResponse(STATIC / "console.html", headers=NO_CACHE)
 
 
 @app.get("/chat/{cid}")
 def chat_page(cid: str):
-    return FileResponse(STATIC / "chat.html")
+    return FileResponse(STATIC / "chat.html", headers=NO_CACHE)
 
 
 @app.get("/healthz")
@@ -339,6 +344,13 @@ def _conv(cid: str) -> dict:
     if not conv:
         raise HTTPException(404, "conversation not found")
     return conv
+
+
+def _order(conv: dict) -> dict:
+    """What was ordered and what the courier has to collect."""
+    ndr = json.loads(conv["ndr_json"] or "{}")
+    cash = conv["outcome"] != "prepaid" and str(ndr.get("payment_mode", "COD")).upper() == "COD"
+    return {"item": (ndr.get("items") or [{}])[0].get("name"), "cod_amount": ndr.get("cod_amount") if cash else None}
 
 
 def _public(r: dict) -> dict:

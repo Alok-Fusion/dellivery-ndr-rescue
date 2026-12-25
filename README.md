@@ -1,6 +1,6 @@
 # Dellivery NDR Rescue
 
-An AI agent that contacts customers whose cash-on-delivery order failed, in their language (English, Hinglish, Hindi, Tamil), on a WhatsApp-style chat. It fixes the problem (new slot, corrected address, switch to prepaid, or a confirmed return) and writes the result back to the Dellivery TMS, idempotently. An ops console lets the NDR desk watch every conversation and take one over.
+An AI agent that contacts customers whose cash-on-delivery order failed, in their language (English, Hinglish, Hindi, Tamil), on a chat page with tap-to-answer buttons. It fixes the problem (new slot, corrected address, switch to prepaid, or a confirmed return) and writes the result back to the Dellivery TMS, idempotently. An ops console lets the NDR desk watch every conversation and take one over.
 
 ```
 TMS NDR feed ──poll (paginated) / webhook──▶ orchestrator (FastAPI)

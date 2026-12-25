@@ -122,6 +122,8 @@ class Agent:
         if status == "opted_out":
             return []                                   # never message an opted-out customer again
         p = nlu.parse(text, conv["language"])
+        wants_lang = nlu.asked_language(text, conv["language"])
+        p.lang = wants_lang or p.lang
         if p.lang != conv["language"] and not p.stop and len(text.strip()) > 3:
             conv["language"] = brands.pick_language(conv["brand"], p.lang)
             db.update_conversation(conv["id"], language=conv["language"])
@@ -137,7 +139,13 @@ class Agent:
                 return []
             db.update_conversation(conv["id"], status="open", close_reason=None)
             db.add_event(conv["awb"], conv["id"], "RESUMED_BY_CUSTOMER")
-        if status == "resolved" and (p.help or p.issue or p.refuse or p.not_day or p.new_address or p.has_details):
+        if status == "resolved" and (p.thanks or p.yes) and not p.has_details and not p.refuse:
+            return self._say(conv, [i18n.t("welcome", lang, outcome=self._outcome_text(conv))])
+        if status == "resolved" and p.discount:
+            return self._say(conv, [i18n.t("ask_brand", lang, brand=conv["brand"], ops=self._ops(conv))])
+        if status == "resolved" and p.question in ("eta", "otp") and not p.help:
+            return self._say(conv, [i18n.t(p.question, lang, question=self._outcome_text(conv) + ".")])
+        if status == "resolved" and (p.help or p.issue or p.question == "missed_visit" or p.want or p.refuse or p.not_day or p.new_address or p.has_details):
             # The bot writes each action once. A change after that is the desk's call, so don't leave a dead end.
             return self._handoff(conv, "change_after_booking",
                                  i18n.t("change_request", lang, outcome=self._outcome_text(conv)))
@@ -157,9 +165,29 @@ class Agent:
         if p.notes and not p.address and pending.get("action") != "address_update":
             pending["notes"] = sorted({*pending.get("notes", []), *p.notes})
             self._set(conv, conv["state"], pending)
+        if wants_lang and not (p.has_details or p.refuse or p.prepaid or p.yes or p.no):
+            return self._say(conv, [self._question(conv, pending)])
+        if p.wait and not (p.has_details or p.refuse or p.yes):
+            return self._say(conv, [i18n.t("no_hurry", lang)])
         if p.question == "missed_visit":
             db.add_event(conv["awb"], conv["id"], "CUSTOMER_COMPLAINT", "says the courier did not come")
         if conv["state"] == "confirm":
+            if pending.get("action") == "address_update" and (p.yes or p.has_schedule) and not p.address and not p.not_day \
+                    and YES_START.match(text) and p.has_schedule:
+                # "yes, and come Monday morning": save the address, then sort out the day
+                db.add_event(conv["awb"], conv["id"], "CUSTOMER_CONFIRMED", pending)
+                said = await self._execute(conv, pending)
+                conv = db.get_conversation(conv["id"])
+                if conv["status"] != "resolved":
+                    return said
+                db.update_conversation(conv["id"], status="open", resolved_at=None)
+                conv["status"] = "open"
+                return said + self._schedule(conv, p, {})
+            fixed = _amend_address(pending, text) if pending.get("action") == "address_update" and not p.address else None
+            if fixed:
+                return self._propose(conv, fixed)
+            if self._same_plan(p, pending, text):
+                p = nlu.Parsed(lang=lang, yes=True)          # "yes, but after 6": already inside the slot, noted for the courier
             if p.yes and not p.not_day and not (p.prepaid and pending.get("action") != "prepaid") and not p.has_details and not p.refuse and not p.discount:
                 if pending.get("action") == "reattempt" and not _bookable(pending["date"], pending["slot"]):
                     return self._schedule(conv, nlu.Parsed(lang=lang), pending)   # the slot ended while we waited
@@ -177,6 +205,14 @@ class Agent:
             # new details: fall through and re-collect
         return await self._collect(conv, p, pending, text)
 
+    @staticmethod
+    def _same_plan(p: nlu.Parsed, pending: dict, text: str) -> bool:
+        """A yes with extra words that change nothing about the slot being confirmed."""
+        if pending.get("action") != "reattempt" or not p.notes or p.not_day or p.refuse or p.prepaid or p.address or p.any_time or p.wait:
+            return False
+        d = nlu.resolve_date(config.now_ist().date(), p)
+        return bool(YES_START.match(text)) and "?" not in text and (d is None or d.isoformat() == pending["date"]) and p.slot in (None, pending["slot"])
+
     async def _collect(self, conv: dict, p: nlu.Parsed, pending: dict, text: str) -> list[str]:
         lang = conv["language"]
         if p.discount:
@@ -188,7 +224,7 @@ class Agent:
             return self._propose(conv, {"action": "prepaid"})
         awaiting = pending.get("await")
         addr_mode = pending.get("action") == "address_update"
-        if p.address or (addr_mode and awaiting) or (p.pincode_only and (addr_mode or conv["reason_code"] == "ADDRESS_ISSUE")):
+        if p.address or (addr_mode and awaiting and not (p.map_link or p.no_pincode or p.question in ("otp", "identity"))) or (p.pincode_only and (addr_mode or conv["reason_code"] == "ADDRESS_ISSUE")):
             return await self._address(conv, p, pending, text)
         if p.new_address:
             self._set(conv, "collect", {"action": "address_update", "await": "line1"})
@@ -197,6 +233,10 @@ class Agent:
             if p.same_address:
                 self._set(conv, "collect", {"notes": ["customer says the address is correct"]})
                 return self._say(conv, [i18n.t("keep_address", lang, question=i18n.t("q_schedule", lang))])
+            if p.map_link or p.no_pincode:
+                self._set(conv, "collect", {**{k: v for k, v in pending.items() if addr_mode}, "action": "address_update",
+                                            "await": awaiting or "line1"})
+                return self._say(conv, [i18n.t("no_map" if p.map_link else "find_pincode", lang)])
             key = p.question or ("note_added" if p.notes else None)
             if key == "amount" and not self._fmt(conv)["cod"]:
                 key = "status"
@@ -207,7 +247,7 @@ class Agent:
                 self._set(conv, "collect", keep)
                 return self._say(conv, [i18n.t("q_schedule", lang)])
         if p.offtopic and not p.slot:
-            return self._redirect(conv)
+            return self._redirect(conv, "redirect")
         if p.has_schedule or pending.get("action") == "reattempt":
             return self._schedule(conv, p, pending)
         if p.no and conv["reason_code"] == "CUSTOMER_REFUSED":
@@ -293,13 +333,15 @@ class Agent:
     async def _address(self, conv: dict, p: nlu.Parsed, pending: dict, text: str) -> list[str]:
         lang = conv["language"]
         pend = {"action": "address_update", **{k: v for k, v in pending.items()
-                                               if k in ("line1", "landmark", "pincode", "rejected")}}
+                                               if k in ("line1", "landmark", "pincode", "city", "rejected")}}
         if pending.get("action") != "address_update":
             pend = {"action": "address_update"}
         awaiting = pending.get("await")
         pend.update({k: v for k, v in p.address.items() if v})
         if p.pincode_only:
             pend["pincode"] = p.pincode_only
+        if awaiting == "landmark" and p.yes and not p.address and len(text.strip()) < 12:   # "yes" there is one; which?
+            return self._say(conv, [i18n.t("ask_landmark", lang)])
         if awaiting == "landmark" and "landmark" not in p.address and not p.pincode_only:
             pend["landmark"] = "" if (p.no_landmark or p.no) else re.sub(
                 r"^(landmark|near|लैंडमार्क)\s*[:\-]?\s*", "", text.strip(" ."), flags=re.I)
@@ -365,7 +407,7 @@ class Agent:
                           slot=i18n.slot_name(pend["slot"], lang))
         if a == "address_update":
             return i18n.t("confirm_address", lang, line1=pend["line1"], landmark=pend.get("landmark") or "-",
-                          city=conv["city"] or "", pin=pend["pincode"])
+                          city=pend.get("city") or conv["city"] or "", pin=pend["pincode"])
         if a == "prepaid":
             return i18n.t("confirm_prepaid", lang, cod=f["cod"])
         return i18n.t("confirm_rto", lang)
@@ -382,9 +424,11 @@ class Agent:
                               slot=i18n.slot_name(pend["slot"], lang), cod=f["cod"])
             elif a == "address_update":
                 await self.write_back(conv, "address_update", {
-                    "line1": pend["line1"], "landmark": pend.get("landmark", ""), "city": conv["city"] or "",
+                    "line1": pend["line1"], "landmark": pend.get("landmark", ""),
+                    "city": pend.get("city") or conv["city"] or "",
                     "pincode": pend["pincode"]})
-                done = i18n.t("done_address", lang, line1=pend["line1"], city=conv["city"] or "", pin=pend["pincode"])
+                done = i18n.t("done_address", lang, line1=pend["line1"], city=pend.get("city") or conv["city"] or "",
+                              pin=pend["pincode"])
             elif a == "prepaid":
                 r = await self.write_back(conv, "prepaid", {"mode": "prepaid"})
                 link = r.get("payment_link") or f"https://pay.dellivery.example/{awb}"
@@ -504,10 +548,10 @@ class Agent:
         db.add_event(conv["awb"], conv["id"], "HANDED_TO_OPS", reason)
         return self._say(conv, [text]) if text else []
 
-    def _redirect(self, conv: dict) -> list[str]:
+    def _redirect(self, conv: dict, key: str = "unclear") -> list[str]:
         lang = conv["language"]
         q = self._question(conv, json.loads(conv["pending_json"] or "{}"))
-        text = i18n.t("redirect", lang, brand=conv["brand"], awb=conv["awb"], question=q)
+        text = i18n.t(key, lang, brand=conv["brand"], awb=conv["awb"], question=q)
         said = [m["text"] for m in db.messages(conv["id"]) if m["sender"] == "agent"]
         if said[-3:] == [text] * 3:                    # going in circles: a person should take it
             return self._handoff(conv, "stuck", i18n.t("handoff", lang, awb=conv["awb"]))
@@ -602,12 +646,50 @@ class Agent:
         return [name, *name.split(), c.get("phone", ""), a.get("line1", "")]
 
     def _outcome_text(self, conv: dict) -> str:
-        o = json.loads(conv["outcome_json"] or "{}")
-        a = conv["outcome"]
-        if a == "reattempt":
-            return f"delivery on {_fmt_date(date.fromisoformat(o['date']))}, {o['slot']}"
-        return {"address_update": "address updated", "prepaid": "online payment link sent",
-                "rto": "return to seller confirmed"}.get(a, a or "")
+        o, lang = json.loads(conv["outcome_json"] or "{}"), conv["language"]
+        if conv["outcome"] == "reattempt":
+            return i18n.t("outcome_reattempt", lang, date=_fmt_date(date.fromisoformat(o["date"])),
+                          slot=i18n.slot_name(o["slot"], lang))
+        key = f"outcome_{conv['outcome']}"
+        return i18n.t(key, lang) if key in i18n.T else conv["outcome"] or ""
+
+    def quick_replies(self, conv: dict) -> list[str]:
+        """Tap-to-answer choices for the question the bot has just asked."""
+        if conv["status"] != "open":
+            return []
+        lang, pending = conv["language"], json.loads(conv["pending_json"] or "{}")
+        if conv["state"] == "confirm":
+            return i18n.QUICK_CONFIRM[lang]
+        if pending.get("await") == "landmark":
+            return [i18n.NO_LANDMARK[lang]]
+        if pending.get("action") == "address_update" or (not pending and conv["reason_code"] == "ADDRESS_ISSUE"):
+            return []
+        today = config.now_ist().date()
+        if pending.get("date"):
+            slots = _open_slots() if pending["date"] == today.isoformat() else SLOT_END_HOUR
+            return [i18n.QUICK_SLOT[lang][s] for s in slots]
+        days = [today + timedelta(days=n) for n in range(4)]
+        out = [_fmt_date(d) for d in days if d.weekday() != 6 and (d > today or _open_slots())]
+        if conv["reason_code"] == "COD_NOT_READY" and not pending:
+            out.insert(0, i18n.QUICK_PAY[lang])
+        return out
+
+
+YES_START = re.compile(r"\W*(?:yes|yeah|ok|okay|sure|fine|haa?n|ji|theek|thik|sahi|हाँ|हां|जी|ठीक|ஆம்|சரி)(?!\w)(?!\s+(?:not|nahi|nahin|नहीं))", re.I)
+
+
+def _amend_address(pending: dict, text: str) -> dict | None:
+    """'flat no is 5B not 4B', 'landmark is wrong, near SBI': fix one part of the address being confirmed."""
+    new = {k: v for k, v in pending.items() if k != "await"}
+    m = re.search(r"([\w/-]+)\s*,?\s+not\s+([\w/-]+)", text, re.I)
+    if m and re.search(rf"(?<!\w){re.escape(m[2])}(?!\w)", new.get("line1", ""), re.I):
+        new["line1"] = re.sub(rf"(?<!\w){re.escape(m[2])}(?!\w)", lambda _: m[1], new["line1"], count=1, flags=re.I)
+        return new
+    m = re.search(r"(?:near|opposite|opp\.?|behind|next to)\s+(.{2,60}?)[\s.]*$", text, re.I)
+    if m and not re.search(r"\d{5}", text):
+        new["landmark"] = m[1]
+        return new
+    return None
 
 
 def _applied(action: str, payload: dict, ship: dict) -> bool:

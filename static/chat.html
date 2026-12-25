@@ -3,38 +3,43 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Chat with Dellivery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,400..700&family=Anek+Devanagari:wght@400..700&family=Anek+Tamil:wght@400..700&display=swap">
 <style>
-  :root { --shell:#f6b51e; --ink:#1d1a12; --ink-2:#5d584b; --ground:#e9e6dc; --them:#fff; --me:#d8f5cf; --blue:#1d4fa3; --red:#a8290f; }
+  /* the parcel's slip on top, the talk below it; same green ink and red serial as the desk's console */
+  :root { --rail:#14382f; --ink:#15211c; --ink-2:#52625a; --line:#d5deda; --line-2:#84958c; --ground:#edf2f0; --sheet:#fff; --green:#0d6a4e; --serial:#c0281b; --blue:#d9e8fb; --blue-ink:#17477f; --bad:#8f1735; }
   * { box-sizing:border-box; }
-  html { color-scheme:light; } ::selection { background:var(--shell); color:var(--ink); }
-  body { margin:0; background:#d6d3c7; color:var(--ink); font:16px/1.45 "Segoe UI", system-ui, -apple-system, "Nirmala UI", "Noto Sans", "Noto Sans Tamil", "Noto Sans Devanagari", sans-serif; }
-  .app { max-width:520px; height:100vh; height:100dvh; margin:0 auto; display:flex; flex-direction:column; background:var(--ground); }
-  header { background:var(--shell); padding:11px 16px; display:flex; gap:12px; align-items:center; }
-  header h1 { font-size:17px; margin:0; } header p { margin:0; font-size:13px; }
-  #log { flex:1; overflow-y:auto; margin:0; padding:16px 12px; list-style:none; display:flex; flex-direction:column; gap:8px; scrollbar-color:#8b8a7d transparent; }
-  #log li { max-width:84%; padding:8px 12px 6px; border-radius:12px; background:var(--them); align-self:flex-start; box-shadow:0 1px 2px rgb(29 26 18 / .12); }
-  #log li.customer { align-self:flex-end; background:var(--me); }
-  #log p { margin:0; white-space:pre-wrap; overflow-wrap:anywhere; } #log a { color:var(--blue); text-underline-offset:3px; }
-  #log small { display:block; text-align:right; font-size:12px; color:var(--ink-2); } #log b { display:block; font-size:13px; color:#5c2e91; }
-  #log .failed small { color:var(--red); font-weight:600; }
-  #note { margin:0; padding:0 16px 8px; font-size:14px; color:var(--ink-2); min-height:28px; } #note.bad { color:var(--red); font-weight:600; }
-  form { display:flex; gap:8px; padding:10px 12px max(10px, env(safe-area-inset-bottom)); background:var(--them); }
-  input { flex:1; min-width:0; min-height:46px; border:1px solid #8b8a7d; border-radius:23px; padding:0 16px; font:inherit; color:inherit; } input::placeholder { color:var(--ink-2); opacity:1; }
-  button { flex:none; width:46px; height:46px; border:0; border-radius:50%; background:var(--ink); color:#fff; display:grid; place-items:center; cursor:pointer; transition:background-color .15s ease-out; } button:hover { background:#3b3627; } button:disabled { opacity:.55; cursor:default; }
-  :focus-visible { outline:3px solid var(--blue); outline-offset:2px; }
+  html { color-scheme:light; } ::selection { background:var(--green); color:#fff; }
+  body { margin:0; background:var(--rail); color:var(--ink); font:17px/1.42 "Anek Latin", "Anek Devanagari", "Anek Tamil", "Segoe UI", system-ui, "Nirmala UI", sans-serif; }
+  .app { max-width:540px; height:100vh; height:100dvh; margin:0 auto; display:flex; flex-direction:column; background:var(--ground); }
+  header { background:var(--sheet); border-bottom:1px solid var(--line); padding:15px 18px 12px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 14px; align-items:baseline; }
+  h1 { font-size:24px; line-height:1.15; font-weight:700; font-stretch:90%; margin:0; } header p { margin:0; color:var(--ink-2); font-size:16px; } #pay, #awb { text-align:right; }
+  #pay { color:var(--ink); font-weight:600; } #awb { color:var(--serial); font-weight:600; font-stretch:108%; letter-spacing:.02em; font-variant-numeric:tabular-nums; }
+  #log { flex:1; overflow-y:auto; margin:0; padding:18px 14px; list-style:none; display:flex; flex-direction:column; gap:10px; scrollbar-color:var(--line-2) transparent; scrollbar-width:thin; }
+  #log li { max-width:86%; align-self:flex-start; } #log li.customer { align-self:flex-end; }
+  #log p { margin:0; padding:10px 14px 8px; border-radius:5px; background:var(--sheet); border:1px solid var(--line); white-space:pre-wrap; overflow-wrap:anywhere; }
+  #log .customer p { background:var(--green); border-color:var(--green); color:#fff; } #log .customer ::selection { background:#fff; color:var(--green); } #log .ops p { background:var(--blue); border-color:var(--blue); }
+  #log a { color:var(--green); text-underline-offset:3px; } #log .customer a { color:#fff; }
+  #log small { display:block; font-size:13px; color:var(--ink-2); font-variant-numeric:tabular-nums; margin-top:2px; } #log .customer small { text-align:right; } #log b { display:block; font-size:15px; font-weight:600; color:var(--blue-ink); }
+  #log .failed small { color:var(--bad); font-weight:600; }
+  #note { margin:0; padding:0 18px 8px; font-size:15px; color:var(--ink-2); } #note:empty { display:none; } #note.bad { color:var(--bad); font-weight:600; }
+  footer { background:var(--sheet); border-top:1px solid var(--line); padding:10px 12px max(10px, env(safe-area-inset-bottom)); }
+  #quick { display:flex; flex-wrap:wrap; gap:8px; padding-bottom:10px; } #quick:empty { display:none; }
+  form { display:flex; gap:8px; }
+  input { flex:1; min-width:0; min-height:48px; border:1px solid var(--line-2); border-radius:5px; padding:1px 14px 0; font:inherit; color:inherit; background:var(--sheet); } input::placeholder { color:var(--ink-2); opacity:1; }
+  button { font:inherit; font-weight:600; min-height:48px; padding:1px 18px 0; border-radius:5px; border:1px solid var(--green); background:var(--green); color:#fff; cursor:pointer; transition:background-color .15s ease-out; } button:hover { background:#0a5540; } button:disabled { opacity:.55; cursor:default; }
+  #quick button { min-height:44px; flex:1 1 auto; background:var(--sheet); color:var(--green); } #quick button:hover { background:var(--ground); }
+  :focus-visible { outline:3px solid #2b7de0; outline-offset:2px; }
   .vh { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
 </style>
 </head>
 <body>
 <div class="app">
-  <header>
-    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M12 3 20 7.2v9.6L12 21l-8-4.2V7.2z"/><path d="m4 7.2 8 4.3 8-4.3M12 11.5V21M8 5.1l8 4.3"/></svg>
-    <div><h1 id="title">Dellivery</h1><p id="sub">Loading your order</p></div>
-  </header>
+  <header><h1 id="title">Your delivery</h1><p id="pay"></p><p id="item">Loading your order</p><p id="awb"></p></header>
   <ol id="log" aria-live="polite" aria-label="Messages" tabindex="0"></ol>
   <p id="note" role="status"></p>
-  <form id="f"><label class="vh" for="t">Message</label><input id="t" autocomplete="off" placeholder="Message, हिंदी, தமிழ்"><button id="b" aria-label="Send">
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 12 20 4l-5 16-3.5-6.5z"/><path d="M11.5 13.5 20 4"/></svg></button></form>
+  <footer><div id="quick" role="group" aria-label="Quick answers"></div>
+  <form id="f"><label class="vh" for="t">Message</label><input id="t" autocomplete="off" placeholder="English, हिंदी, தமிழ்"><button id="b">Send</button></form></footer>
 </div>
 <script>
 const cid = location.pathname.split("/").pop(), $ = id => document.getElementById(id), log = $("log");
@@ -49,17 +54,18 @@ function bubble(m) {
 function note(text, bad) { $("note").textContent = text; $("note").className = bad ? "bad" : ""; }
 async function refresh() {
   const r = await fetch("/api/chat/" + cid);
-  if (r.status === 404) { $("sub").textContent = "Chat not found"; note("This chat link isn't valid. Open the latest link you were sent.", true); $("t").disabled = $("b").disabled = true; return; }
+  if (r.status === 404) { $("item").textContent = "Chat not found"; note("This chat link isn't valid. Open the latest link you were sent.", true); $("t").disabled = $("b").disabled = true; return; }
   if (!r.ok) throw new Error(); const d = await r.json();
-  $("title").textContent = d.brand + " delivery"; $("sub").textContent = "Dellivery, order " + d.awb;
+  $("title").textContent = `${d.brand} order`; $("item").textContent = [d.item, d.city].filter(Boolean).join(", to "); $("awb").textContent = d.awb; $("pay").textContent = d.cod_amount ? `₹${d.cod_amount} cash` : "Prepaid";
   d.messages.slice(shown).forEach(bubble); shown = d.messages.length;
+  if ($("quick").dataset.for !== String(d.quick_replies)) { $("quick").dataset.for = String(d.quick_replies); $("quick").replaceChildren(...d.quick_replies.map(q => { const b = document.createElement("button"); b.type = "button"; b.textContent = q; b.onclick = () => { $("t").value = q; $("f").requestSubmit(); }; return b; })); log.scrollTop = log.scrollHeight; }
   if (d.status === "opted_out") note("Messages are stopped for this number.");
   else if (d.status === "human") note("You're chatting with the Dellivery team."); else note("");
 }
 $("f").onsubmit = async e => {
   e.preventDefault(); const text = $("t").value.trim(); if (!text || sending) return;
   sending = true; $("b").disabled = true; $("t").value = ""; log.querySelector(".failed")?.remove();
-  const mine = bubble({sender:"customer", text}); mine.querySelector("small").textContent = "Sending"; note("Dellivery is typing…");
+  const mine = bubble({sender:"customer", text}); mine.querySelector("small").textContent = "Sending"; note("Dellivery is typing…"); $("quick").replaceChildren(); $("quick").dataset.for = "-";
   try {
     const r = await fetch(`/api/chat/${cid}/messages`, {method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({text})}); if (!r.ok) throw new Error();
     mine.remove(); await refresh();
