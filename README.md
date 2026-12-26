@@ -44,6 +44,9 @@ Then open `/console`, click **+ Test NDR** and chat as the customer in the tab t
 
 We checked this against test chats that other entrants in this contest have published in their public repos. The chats were only run locally; none are copied here. On 716 chats scored before we read them, the version before this work got 604 right with 21 wrong TMS writes, and the new rules got 628 with 16 on their first run. After fixing what that showed, the same chats score higher, but they are no longer unseen. New wording will still be missed; a miss normally means the bot asks again.
 
+## When the sandbox is down
+**Create a test NDR** falls back to a practice parcel when the TMS sandbox can't create one (seen on 26 Dec). It runs the same agent against the in-memory stand-in in [app/practice_tms.py](app/practice_tms.py), the AWB says `PRACTICE`, and the console and chat say so too. The test hooks and the live feed never use it.
+
 ## Tests and eval
 ```powershell
 python -m pytest -q

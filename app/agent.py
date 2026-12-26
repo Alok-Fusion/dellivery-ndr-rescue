@@ -15,6 +15,7 @@ from datetime import date, datetime, timedelta
 
 from . import brands, config, db, guard, i18n, llm, nlu
 from .pii import phone_hash, show_phone
+from .practice_tms import PRACTICE_KEY, practice
 from .tms import TmsClient, TmsError
 
 log = logging.getLogger("agent")
@@ -57,7 +58,7 @@ class Agent:
 
     def tms(self, key: str) -> TmsClient:
         if key not in self._clients:
-            self._clients[key] = TmsClient(key, transport=self._transport, sleep=self._sleep,
+            self._clients[key] = TmsClient(key, transport=practice.transport if key == PRACTICE_KEY else self._transport, sleep=self._sleep,
                                            base_delay=self._base_delay)
         return self._clients[key]
 

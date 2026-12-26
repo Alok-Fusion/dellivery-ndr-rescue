@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from . import config, db
 from .agent import RESCUE_OUTCOMES, Agent, WriteFailed
 from .pii import install_log_filter
+from .practice_tms import PRACTICE_KEY, practice
 from .tms import TmsError, background_calls
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -125,7 +126,7 @@ async def chat_message(cid: str, body: Text):
 def chat_view(cid: str):
     conv = _conv(cid)
     msgs = [m for m in db.messages(cid) if m["sender"] in ("agent", "customer", "ops")]
-    return {"conversation_id": cid, "brand": conv["brand"], "awb": conv["awb"], "status": conv["status"],
+    return {"conversation_id": cid, "brand": conv["brand"], "awb": conv["awb"], "status": conv["status"], "practice": conv["source"] == "practice",
             "messages": msgs, "city": conv["city"], **_order(conv),
             "plan": agent._outcome_text(conv) if conv["status"] == "resolved" else "",
             "quick_replies": agent.quick_replies(conv)}
@@ -321,20 +322,31 @@ class DemoNdr(BaseModel):
     customer_name: str = Field("Test Customer", min_length=1, max_length=60)
 
 
+_sandbox_down_until = 0.0
+
+
+async def _sandbox_ndr(body: DemoNdr) -> dict:
+    tms = agent.tms(config.TMS_API_KEY)
+    created = await tms.create_sandbox_ndr(body.reason_code, body.language, body.customer_name)
+    return await tms.get_ndr(created["awb"]) or created
+
+
 @app.post("/api/demo/ndr")
 async def demo_ndr(body: DemoNdr):
     """Create a fresh sandbox NDR and start a conversation on it (for the demo chat)."""
-    if not config.TMS_API_KEY:
-        raise HTTPException(400, "TMS_API_KEY not set on the server")
+    global _sandbox_down_until
     limit("demo", 20)                                    # each one spends the server's own TMS quota
-    tms = agent.tms(config.TMS_API_KEY)
-    try:
-        created = await tms.create_sandbox_ndr(body.reason_code, body.language, body.customer_name)
-        ndr = await tms.get_ndr(created["awb"]) or created
-    except TmsError as e:
-        raise HTTPException(502, f"The TMS didn't create the test NDR ({e.code}). Try again in a minute.")
-    conv, texts = await agent.start(ndr, config.TMS_API_KEY, source="demo")
-    return {"conversation_id": conv["id"], "awb": conv["awb"], "messages": [{"text": t} for t in texts]}
+    ndr, key = None, config.TMS_API_KEY
+    if key and time.monotonic() >= _sandbox_down_until:
+        try:
+            ndr = await asyncio.wait_for(_sandbox_ndr(body), 12)
+        except (TmsError, asyncio.TimeoutError) as e:
+            _sandbox_down_until = time.monotonic() + 120         # don't make the next visitor wait for it too
+            logging.getLogger("demo").warning("sandbox can't create a test NDR (%s); using a practice parcel", getattr(e, "code", "TIMEOUT"))
+    if ndr is None:
+        ndr, key = practice.new_parcel(body.reason_code, body.language, body.customer_name), PRACTICE_KEY
+    conv, texts = await agent.start(ndr, key, source="practice" if key == PRACTICE_KEY else "demo")
+    return {"practice": conv["source"] == "practice", "conversation_id": conv["id"], "awb": conv["awb"], "messages": [{"text": t} for t in texts]}
 
 
 @app.get("/api/ops/metrics", dependencies=[Depends(ops_auth)])

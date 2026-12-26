@@ -80,7 +80,7 @@ async function refresh(mine) {
   const r = await fetch("/api/chat/" + cid);
   if (r.status === 404) { $("city").textContent = "Chat not found"; note("This chat link isn't valid. Open the latest link you were sent.", true); $("t").disabled = $("b").disabled = true; return; }
   if (!r.ok) throw new Error(); const d = await r.json();
-  if (!$("awb").textContent) { document.title = `${d.brand} delivery`; $("title").textContent = `${d.brand} order to`; $("city").textContent = d.city || "You"; $("item").textContent = d.item || ""; $("awb").textContent = d.awb; $("bars").innerHTML = barcode(d.awb); $("plate").innerHTML = engraving(d.awb); }
+  if (!$("awb").textContent) { document.title = `${d.brand} delivery`; $("title").textContent = `${d.brand} order to`; $("city").textContent = d.city || "You"; $("item").textContent = d.item || ""; $("awb").textContent = d.practice ? "Practice parcel" : d.awb; $("bars").innerHTML = barcode(d.awb); $("plate").innerHTML = engraving(d.awb); }
   $("pay").textContent = d.cod_amount ? `₹${d.cod_amount} cash` : "No cash to pay";
   $("plan").hidden = !d.plan; $("plan").lastElementChild.textContent = d.plan ? d.plan[0].toUpperCase() + d.plan.slice(1) : "";
   mine?.remove(); d.messages.slice(shown).forEach((m, i) => { const li = bubble(m); if (mine && !i) li.style.animation = "none"; }); shown = d.messages.length;
