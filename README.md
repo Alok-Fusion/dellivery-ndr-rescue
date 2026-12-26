@@ -11,6 +11,8 @@ TMS NDR feed ──poll (paginated) / webhook──▶ orchestrator (FastAPI)
          ops console  ◀──timeline, metrics─────┘  SQLite: conversations, messages, events, outbox, opt-outs
 ```
 
+Live: https://dellivery-ndr-rescue-h4cn.onrender.com · How it fits together: [ARCHITECTURE.md](ARCHITECTURE.md) · Why it is scoped this way: [docs/discovery.md](docs/discovery.md)
+
 ## Run locally
 ```powershell
 pip install -r requirements.txt
@@ -19,9 +21,26 @@ $env:EVAL_HOOKS_ENABLED="1"; $env:TMS_API_KEY="<sandbox key>"; uvicorn app.main:
 To get a sandbox key: `POST https://d2fx6o52qv8n2b.cloudfront.net/v1/sandbox/tenants {"name":"me"}`.
 Then open `/console`, click **+ Test NDR** and chat as the customer in the tab that opens.
 
+Settings are listed in [.env.example](.env.example). The app reads them from environment variables; it does not load a `.env` file by itself.
+
+## Test logins
+None needed. The live console at `/console` is open so it can be reviewed, and holds only sandbox data. Click **+ Test NDR** to create a failed delivery and chat as its customer. To lock the console, set `OPS_TOKEN`.
+
 ## Test hooks (enabled with `EVAL_HOOKS_ENABLED=1`)
 - `POST /api/eval/conversations` `{"awb","tms_api_key"}` → `{"conversation_id","messages":[{"text"}]}`
 - `POST /api/eval/conversations/{id}/messages` `{"text"}` → `{"messages":[{"text"}]}`, returned only after any TMS write-back has finished.
+
+## Feature status
+| Feature | Status |
+|---|---|
+| M1 discovery, M2 TMS client, M3 agent, M4 write-back and timeline, M5 console, M6 safety | Working on the live link |
+| NDR intake | Webhook and the console's poll button work. Automatic polling is built but off on the live link (`POLL_ENABLED=0`) to stay inside the TMS rate limit |
+| G1 eval harness and cost per rescue | Working. 300 of 300 sample conversations against the stand-in TMS |
+| G2 brand config | Partly: allowed actions and languages work, `tone` is stored but not used |
+| Bonus: pincode check, Hindi and Tamil script | Working on the live link |
+| Bonus: outbound voice call | Not built |
+| LLM fallback | Built, off on the live link (no key set). The rules handle every message there |
+| Data after a restart | Not kept on Render's free plan (SQLite) |
 
 ## Requirements map
 | Req | Where |
@@ -62,3 +81,16 @@ The harness replays all 300 sample conversations against an in-process fake TMS 
 - **Templates, not generated text.** The bot can't promise a refund it never wrote. The LLM (optional, `ANTHROPIC_API_KEY`) only classifies messages the rules miss, and sees masked text.
 - **Confirm before write.** Every outcome is read back and needs a YES, so a misunderstanding costs one message, not a courier trip.
 - **Idempotency by construction.** The key is derived from NDR id + action, never random, so retries, restarts and replayed requests all dedupe at the TMS. The bot books at most one re-attempt per NDR; changes after that go to the desk. A desk change gets a new key (retries of it reuse that key), and nothing is sent if the TMS already shows the wanted result. The TMS keeps a single next attempt, so the new slot replaces the old one.
+
+## AI usage log
+This project was built with Claude Code (Claude Opus 5.5 and 5.6), working from my instructions. Every commit it helped with names it as co-author.
+
+| Area | What the AI did | How it was checked |
+|---|---|---|
+| Code, tests and docs | Wrote the code, the tests and these documents | 599 automated tests, the 300 sample conversations, and chats played on the live link |
+| Past-slot bug | Fixed it and added tests | I found it by using the chat at 9 PM: the bot offered delivery "today by 4 PM" |
+| Interface | Redesigned the console and chat | I rejected the first look and asked for new versions |
+| Customer wording | Wrote new test chats, then fixed the misses | First-run scores were recorded before fixing (see Guardrails) |
+| Unclear yes | Found while running other entrants' published test chats, then fixed | Scored before and after on the same chats. No code or chats were copied |
+
+**Where AI is not used:** the live bot. It understands messages with rules and answers from templates, so no customer text goes to an AI service.
