@@ -187,7 +187,7 @@ class Agent:
             db.add_event(conv["awb"], conv["id"], "CUSTOMER_COMPLAINT", "says the courier did not come")
         if conv["state"] == "confirm":
             if pending.get("action") == "address_update" and (p.yes or p.has_schedule) and not p.address and not p.not_day \
-                    and YES_START.match(text) and p.has_schedule:
+                    and (YES_START.match(text) and p.has_schedule or p.yes and pending.get("then")):
                 # "yes, and come Monday morning": save the address, then sort out the day
                 db.add_event(conv["awb"], conv["id"], "CUSTOMER_CONFIRMED", pending)
                 said = await self._execute(conv, pending)
@@ -196,6 +196,9 @@ class Agent:
                     return said
                 db.update_conversation(conv["id"], status="open", resolved_at=None)
                 conv["status"] = "open"
+                if not p.has_schedule:
+                    then = pending["then"]
+                    p.day_offset, p.slot = (date.fromisoformat(then["day"]) - config.now_ist().date()).days, then["slot"]
                 return said + self._schedule(conv, p, {})
             fixed = _amend_address(pending, text) if pending.get("action") == "address_update" and not p.address else None
             if fixed:
@@ -224,10 +227,10 @@ class Agent:
     @staticmethod
     def _same_plan(p: nlu.Parsed, pending: dict, text: str) -> bool:
         """A yes with extra words that change nothing about the slot being confirmed."""
-        if pending.get("action") != "reattempt" or not p.notes or p.not_day or p.refuse or p.prepaid or p.address or p.any_time or p.wait:
+        if pending.get("action") != "reattempt" or not (p.notes or p.yes or p.go) or p.not_day or p.refuse or p.prepaid or p.address or p.any_time or p.wait:
             return False
         d = nlu.resolve_date(config.now_ist().date(), p)
-        return bool(YES_START.match(text)) and "?" not in text and (d is None or d.isoformat() == pending["date"]) and p.slot in (None, pending["slot"])
+        return bool(YES_START.match(text) or p.yes or p.go) and "?" not in text and (d is None or d.isoformat() == pending["date"]) and p.slot in (None, pending["slot"])
 
     async def _collect(self, conv: dict, p: nlu.Parsed, pending: dict, text: str) -> list[str]:
         lang = conv["language"]
@@ -247,9 +250,9 @@ class Agent:
         if p.address or (addr_mode and awaiting and not (p.map_link or p.no_pincode or p.question in ("otp", "identity"))) or (p.pincode_only and (addr_mode or conv["reason_code"] == "ADDRESS_ISSUE")):
             return await self._address(conv, p, pending, text)
         if (conv["reason_code"] == "ADDRESS_ISSUE" and not pending and not p.has_schedule and not p.question and len(text) < 160
-                and re.search(r"\d", text) and nlu.PLACE_RE.search(text)
+                and (nlu.landmark_in(text) or re.search(r"\d", text) and nlu.PLACE_RE.search(text))
                 and not re.search(r"\b(?:not|same|rest|instead|nahi|nahin)\b", text, re.I)):       # we asked for the address: "House 12, Gandhi Nagar"
-            return await self._address(conv, p, {"action": "address_update", "await": "line1"}, text)
+            return await self._address(conv, p, {"action": "address_update", **({} if nlu.landmark_in(text) else {"await": "line1"})}, text)
         if p.new_address:
             self._set(conv, "collect", {"action": "address_update", "await": "line1"})
             return self._say(conv, [i18n.t("ask_address", lang)])
@@ -357,14 +360,14 @@ class Agent:
     async def _address(self, conv: dict, p: nlu.Parsed, pending: dict, text: str) -> list[str]:
         lang = conv["language"]
         pend = {"action": "address_update", **{k: v for k, v in pending.items()
-                                               if k in ("line1", "landmark", "pincode", "city", "rejected")}}
+                                               if k in ("line1", "landmark", "pincode", "city", "rejected", "then")}}
         if pending.get("action") != "address_update":
             pend = {"action": "address_update"}
         awaiting = pending.get("await")
         pend.update({k: v for k, v in p.address.items() if v})
         if p.pincode_only:
             pend["pincode"] = p.pincode_only
-        if awaiting == "landmark" and p.yes and not p.address and len(text.strip()) < 12:   # "yes" there is one; which?
+        if awaiting == "landmark" and p.yes and not p.address:   # "yes" there is one; which?
             return self._say(conv, [i18n.t("ask_landmark", lang)])
         if awaiting == "landmark" and "landmark" not in p.address and not p.pincode_only:
             pend["landmark"] = "" if (p.no_landmark or p.no) else re.sub(
@@ -374,9 +377,12 @@ class Agent:
         if awaiting == "line1" and "line1" not in p.address and not p.pincode_only:
             pend["line1"] = text.strip(" .")
         if awaiting == "pincode" and not p.address and not p.pincode_only:
-            near = nlu.LANDMARK_PATTERNS[0].match(text.strip())
-            if near:
-                pend["landmark"] = near[1].strip(" .")
+            if near := nlu.landmark_in(text):
+                pend["landmark"] = near
+        if p.has_schedule and "line1" in p.address and (day := nlu.resolve_date(config.now_ist().date(), p)):
+            pend["then"] = {"day": day.isoformat(), "slot": p.slot}      # "...560038. Deliver tomorrow evening"
+        if "line1" not in pend and conv["reason_code"] == "ADDRESS_ISSUE" and not awaiting:
+            await self._keep_rest(conv, p, pend, text)
         if pend.get("line1") and conv["city"]:       # the city has its own field
             pend["line1"] = re.sub(rf",\s*{re.escape(conv['city'])}$", "", pend["line1"], flags=re.I)
         for part, limit in (("line1", 160), ("landmark", 80), ("city", 40)):
@@ -408,6 +414,21 @@ class Agent:
             self._set(conv, "collect", pend)
             return self._say(conv, [i18n.t("ask_landmark", lang)])
         return self._propose(conv, pend)
+
+    async def _keep_rest(self, conv: dict, p: nlu.Parsed, pend: dict, text: str) -> None:
+        """Only the landmark or the pincode was sent: keep the rest of the address we have, and read it all back."""
+        near = nlu.landmark_in(text)
+        if not near and not p.pincode_only:
+            return
+        try:
+            old = (await self.tms(conv["tms_key"]).get_shipment(conv["awb"])).get("address") or {}
+        except TmsError:
+            return                                       # no matter: we ask for the full address
+        if old.get("line1"):
+            pend["line1"] = old["line1"]
+            if near:
+                pend["landmark"] = near
+                pend.setdefault("pincode", str(old.get("pincode") or ""))
 
     async def _check_pincode(self, conv: dict, pin: str) -> str:
         if not re.fullmatch(r"[1-9]\d{5}", pin):
@@ -742,6 +763,10 @@ def _amend_address(pending: dict, text: str) -> dict | None:
     m = re.search(r"([\w/-]+)\s*,?\s+not\s+([\w/-]+)", text, re.I)
     if m and re.search(rf"(?<!\w){re.escape(m[2])}(?!\w)", new.get("line1", ""), re.I):
         new["line1"] = re.sub(rf"(?<!\w){re.escape(m[2])}(?!\w)", lambda _: m[1], new["line1"], count=1, flags=re.I)
+        return new
+    m = re.fullmatch(r"\W*(?:no|nahi|sorry|oops)?\W*(flat|house|plot|door|shop|room)(?:\s+(?:no|number)\b\.?)?(?:\s+is)?\s+([\w/-]*\d[\w/-]*)\W*", text, re.I)
+    if m and re.search(rf"\b{m[1]}\b", new.get("line1", ""), re.I):
+        new["line1"] = re.sub(rf"(\b{m[1]}\b(?:\s+(?:no|number)\b\.?)?\s+)[\w/-]+", lambda x: x[1] + m[2], new["line1"], count=1, flags=re.I)
         return new
     m = re.search(r"(?:near|opposite|opp\.?|behind|next to)\s+(.{2,60}?)[\s.]*$", text, re.I)
     if m and not re.search(r"\d{5}", text):

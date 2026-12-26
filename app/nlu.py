@@ -9,6 +9,8 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 
+from app import everyday
+
 TAMIL = re.compile(r"[\u0B80-\u0BFF]")
 DEVANAGARI = re.compile(r"[\u0900-\u097F]")
 HINGLISH_WORDS = {
@@ -142,6 +144,7 @@ class Parsed:
     issue: str | None = None          # needs a person: already_received / already_paid / wrong_person / wrong_item
     question: str | None = None       # identity / status / amount / missed_visit / eta / otp
     wait: bool = False                # "one minute", "let me ask my wife"
+    go: bool = False                  # "book it", "bhej do": a yes to a delivery, not to a return
     thanks: bool = False
     map_link: bool = False
     no_pincode: bool = False          # "I don't know the pincode"
@@ -161,7 +164,7 @@ class Parsed:
 
 OPTOUT_PHRASES = ["unsubscribe", "bhejna band", "message band", "messages band", "msg band", "message mat",
                   "msg mat", "don't message", "dont message", "do not message", "don't text", "stop messaging",
-                  "stop sending", "stop messages", "leave me alone",
+                  "stop sending me", "stop sending these", "stop sending msg", "stop sending mess", "stop messages", "leave me alone",
                   "remove my number", "delete my number", "take me off", "remove me from", "मैसेज मत", "संदेश मत", "संदेश बंद", "मैसेज बंद", "भेजना बंद",
                   "அனுப்ப வேண்டாம்", "செய்தி வேண்டாம்", "நிறுத்து"]
 
@@ -194,6 +197,8 @@ _HD = r"(?:abhi|aaj|kal|parso|parson|subah|dopahar|shaam)"
 _HI = r"(?:आज|कल|परसों|सुबह|दोपहर|शाम)"
 # "not today", "I'm busy tomorrow", "kal mat aana", "kal bhi koi nahi aaya": days the customer rules out
 NOT_DAY = [
+    rf"\bcancel (?:for )?{_DAYS}\b(?=.*\b{_DAY}\b)",
+    r"\b(?:som|mangal|budh|guru|shukra|shani)var(?: ko)? (?:nahi|nahin|mat)\b",
     rf"\b(?:except|excluding|other than|anything but|not|isn't|is not)\s+(?:(?:on|in|at|for|this|the)\s+)*{_DAYS}\b",
     rf"(?:don'?t|do not|can'?t|cannot|won'?t)\s+(?:be\s+)?(?:come|deliver|send|want|need|make|do|available|home|there|at home|take)?\s*"
     rf"(?:it|this delivery|this|the delivery|delivery)?\s*(?:(?:on|in|at|for|this|the)\s+)*{_DAYS}\b",
@@ -211,9 +216,9 @@ KEEP_RE = re.compile(
     r"(?:don'?t|do not|never|didn'?t|did not|not)\s+(?:to\s+|want to\s+|wish to\s+)?(?:cancel|refuse|reject|return)\w*"
     r"|(?:cancel|refus|reject)\w*\s+by mistake|(?:cancel|return|wapas)\s+(?:mat|nahi|nahin)\b"
     r"|(?:कैंसल|रद्द|वापस)\s+(?:मत|नहीं)|ரத்து செய்ய (?:வேண்டாம்|வேண்டா|கூடாது)|ரத்து செய்யாதீர்கள்")
-WANT_RE = re.compile(r"\bi (?:still |do |really )?(?:want|need) (?:it|this|my|the (?:order|parcel))\b|\b(?:send|deliver) (?:it|again)\b"
+WANT_RE = re.compile(r"\bi (?:still |do |really )?(?:want|need) (?:it|this|my|the (?:order|parcel))\b|\b(?:send|deliver) (?:it(?! back)|again)\b"
                      r"|\btry again\b|\bcome again\b|\bsend again\b|\bdobara (?:aa|bhej)\w*\b|\bbhej (?:do|dijiye|dena)\b|भेज (?:दो|दीजिए)")
-CASH_RE = re.compile(r"\b(?:will|i'll) (?:give|pay|keep) (?:in |by |the )?cash\b|\bcash (?:hi )?(?:dunga|dungi|denge|de dunga)\b|(?:don'?t|do not|can'?t|cannot|won'?t|not)\s+(?:want to\s+)?(?:pay\s+)?(?:by\s+|via\s+)?(?:online|upi|card)"
+CASH_RE = re.compile(r"\b(?:will|i'll) (?:give|pay|keep) (?:in |by |the )?cash\b|\bcash (?:hi )?(?:dunga|dungi|denge|de dunga)\b|(?:don'?t|do not|can'?t|cannot|won'?t|not)\s+(?:want to\s+)?(?:pay\s+)?(?:by\s+|via\s+)?(?:online|upi|card)|\b(?:don'?t|do not) have (?:any )?(?:upi|gpay|paytm|phonepe|a? ?card|online|net ?banking)\b"
                      r"|\b(?:online|upi)\s+(?:payment\s+)?(?:nahi|nahin|mat)\b|ऑनलाइन\s+(?:भुगतान\s+)?नहीं|ஆன்லைன்\s+வேண்டாம்")
 NOT_OK_RE = re.compile(
     r"\bnot\s+(?:at all\s+)?(?:ok|okay|right|correct|fine|good|confirm\w*|yes)\b|\b(?:isn'?t|don'?t|do not)\s+(?:right|correct|ok|confirm)\b"
@@ -263,7 +268,7 @@ ISSUES = [
                      r"|भुगतान कर (?:दिया|चुका)|(?:பணம்|ஏற்கனவே) செலுத்திவிட்டேன்"),
     ("wrong_person", r"\b(?:this|it) (?:isn'?t|is not) (?:mine|for me)\b|\bwrong (?:number|person)\b|\bnot my (?:order|parcel|package)\b|\b(?:galat|wrong) number\b|गलत नंबर|தவறான எண்"),
     ("payment_link", r"\blink\b.{0,20}\b(?:not|nahi|expired|broken|error)\b|(?:can'?t|cannot|not able to|unable to)\s+(?:open|pay|use)\b.{0,12}\blink\b"),
-    ("wrong_item", r"\bseal (?:was |is )?(?:already )?(?:broken|open\w*|torn)\b|\bexchange\b|\b(?:box|parcel|package|packet) (?:was |is )?(?:already )?(?:open|opened|torn|tampered)\b|\b(?:damaged|defective|broken|replacement|wrong (?:item|product|size))\b|टूटा|உடைந்த"),
+    ("wrong_item", r"\bseal (?:was |is )?(?:already )?(?:broken|open\w*|torn)\b|\bexchange\b|\b(?:box|parcel|package|packet) (?:was |is )?(?:already )?(?:open|opened|torn|tampered)\b|(?<!bell is )(?<!bell was )(?<!lift is )(?<!door is )(?<!gate is )\b(?:damaged|defective|broken|replacement|wrong (?:item|product|size))\b|टूटा|உடைந்த"),
 ]
 QUESTIONS = [
     ("otp", r"\botp\b|\bone time password\b|ओटीपी|ஓடிபி"),
@@ -310,6 +315,7 @@ def parse(text: str, lang_hint: str | None = None) -> Parsed:
     t = BRAND_WORD_RE.sub(" ", raw.lower().replace("\u2019", "'"))
     t = GREETING_RE.sub(" ", t)
     t = MONTH_WORD_RE.sub(lambda m: f" {MONTH_WORDS[m[0]]} ", t)
+    t = everyday.plain_words(re.sub(r"\bbefore lunch\b", "morning", t))
     for rx, means in TANGLISH:
         t = re.sub(rx, means, t)
     if re.fullmatch(r"\W*(?:[a-z] ){1,4}[a-z]\W*", t):               # "Y E S"
@@ -322,7 +328,7 @@ def parse(text: str, lang_hint: str | None = None) -> Parsed:
     t = re.sub(r"\bnew year'?s? eve\b", "31 dec", re.sub(r"\bnew year'?s? day\b", "1 jan", t))
     t = re.sub(r"\blast day of (?:the|this) (?:year|month)\b", "31 dec" if "year" in t else "last day", t)
     p = Parsed(lang=detect_language(raw, lang_hint))
-    p.stop = is_stop(raw)
+    p.stop = is_stop(raw) or bool(everyday.STOP_EXTRA_RE.search(raw.lower()))
     p.abuse = _starts(t, ABUSE)
     p.question = _first(QUESTIONS, t)
     ruled_out = " ".join(m[0] for m in NOT_DAY_RE.finditer(t))
@@ -332,15 +338,20 @@ def parse(text: str, lang_hint: str | None = None) -> Parsed:
     p.thanks = bool(THANKS_RE.match(t))
     p.map_link = bool(re.search(r"maps\.app|goo\.gl|google\.\S+/maps", t))
     p.no_pincode = bool(re.search(r"(?:don'?t|do not|dont|not) (?:know|remember|sure (?:of|about)) .{0,8}pin|\bpin ?code (?:nahi|nahin)|पिनकोड नहीं", t))
-    left_us = re.search(r"\bcheaper (?:elsewhere|on|at|in|from|somewhere|outside)\b", t) and _has(t, REFUSE)
+    left_us = re.search(r"\bcheaper (?:one )?(?:elsewhere|on|at|in|from|somewhere|outside)\b", t) and _has(t, REFUSE)
     p.discount = not left_us and _starts(t, DISCOUNT) or bool(re.search(r"\d+\s*%", t))
     keep = bool(KEEP_RE.search(t))
     cash = bool(CASH_RE.search(t))
-    p.refuse = _has(t, REFUSE) and not keep and not cash and p.question != "status"
-    p.prepaid = _starts(t.replace("cardboard", " "), PREPAID) and not cash
+    p.refuse = (_has(t, REFUSE) or bool(everyday.REFUSE_RE.search(t))) and not keep and not cash and p.question != "status"
+    t = re.sub(r"\b(?:thought|was|is|already) (?:it was |it is )?prepaid\b", " ", t)
+    p.prepaid = (_starts(t.replace("cardboard", " "), PREPAID) or bool(everyday.PREPAID_RE.search(t))) and not cash
+    if p.refuse and p.prepaid and not re.search(r"\b(?:cancel|return|wapas|order)\w*|रद्द|वापस|कैं|ரத்து|திரு|கேன்|ஆர்டர்", t):
+        p.refuse = False                        # "no no, send me the payment link": they turned down the cash, not the parcel
     p.want = keep or cash or (bool(WANT_RE.search(t)) and not p.refuse)
     if not NOT_RECEIVED_RE.search(t):
         p.issue = _first(ISSUES, t)
+    if p.issue == "wrong_person" and p.refuse:
+        p.issue = None                          # "not mine, I never ordered": offer the return
     p.notes = [note for note, rx in NOTES if re.search(rx, t)]
     p.help = bool(HELP_RE.search(t)) and not p.notes
     if m := TIME_NOTE_RE.search(t):              # the slot is 4 hours wide; tell the courier the rest
@@ -351,7 +362,7 @@ def parse(text: str, lang_hint: str | None = None) -> Parsed:
     no_cash = NO_CASH_RE.sub(" ", t)
     _parse_schedule(no_cash, p)
     _amend_schedule(no_cash, ruled_out, p)
-    if p.prepaid and p.has_schedule and not _starts(no_cash, PREPAID):
+    if p.prepaid and p.has_schedule and not _starts(no_cash, PREPAID) and not everyday.PREPAID_RE.search(no_cash):
         p.prepaid = False                       # they will have cash on that day
     if p.issue == "bereavement" and (p.day_offset is not None or p.weekday is not None or p.day_of_month is not None):
         p.issue = None                          # they still told us when to come
@@ -369,9 +380,15 @@ def parse(text: str, lang_hint: str | None = None) -> Parsed:
     said_yes = (_word(plain, YES) or _has(plain, [w for w in YES if not w.isascii()]) or plain != t
                 or t.strip(" .!") in ("k", "kk", "y", "hn", "hmm ok") or bool(THUMBS_UP.match(raw)))
     not_ok = bool(NOT_OK_RE.search(plain))
-    said_yes = said_yes or bool(re.fullmatch(r"\W*(?:ok )?(?:kar do|kar dijiye|kar dena|कर दो|कर दीजिए)\W*", t))
+    if re.fullmatch(r"\W*(?:ok )?(?:kar do|kar dijiye|kar dena|कर दो|कर दीजिए|why not|क्यों नहीं)\W*", t):
+        said_yes, said_no, plain = True, False, "yes"
     # A booking or a return hangs on this, so anything mixed or unsure is not a yes.
-    p.yes = short and said_yes and not said_no and not t.rstrip().endswith("?") and not not_ok and not UNSURE_RE.search(plain)
+    clear, p.go, doubt = everyday.clear_yes(plain, noted=bool(p.notes))
+    blocked = said_no or t.rstrip().endswith("?") or not_ok or bool(UNSURE_RE.search(plain))
+    signed = not re.search(r"\w", plain) or plain != t                      # a thumbs up, "no problem"
+    p.yes = not blocked and (clear or (short and signed and said_yes and not doubt))
+    p.go = p.go and not blocked and not doubt
+    p.wait = p.wait or (doubt and not p.yes and not p.same_address and not p.question)
     p.no = short and not p.yes and (not_ok or (said_no and not said_yes))
     if p.no and _has(t, ["nahi tha", "नहीं था", "இல்லை."]):   # "cash nahi tha" is not a "no"
         p.no = False
@@ -470,7 +487,7 @@ def _parse_schedule(t: str, p: Parsed) -> None:
     if p.day_offset is None:
         m = (re.search(rf"(?<!\d)(\d{{1,2}})(?:st|nd|rd|th)?\s+(?:of\s+)?{_MONTH}\b", t)
              or re.search(rf"\b(?P<mon>{_MONTH[1:-1]})\s+(?P<day>\d{{1,2}})(?:st|nd|rd|th)?\b", t)
-             or re.search(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])", t)
+             or (None if PLACE_RE.search(t) or re.search(r"\b[1-9]\d{5}\b", t) else re.search(r"(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])", t))
              or re.search(r"(?<!\d)(\d{1,2})[/.\-](\d{1,2})[/.\-](?:20)?\d{2}(?!\d)", t)
              or re.search(r"(?<!\d)(\d{1,2})(?:st|nd|rd|th)\b(?!\s*(?:floor|cross|main|street|block|phase|sector|road|lane|stage|gate|time|attempt))", t)
              or re.search(r"(?<!\d)(\d{1,2})\s*(?:tarikh|tareekh|तारीख|தேதி|ko\b)", t))
@@ -507,7 +524,7 @@ def _amend_schedule(t: str, ruled_out: str, p: Parsed) -> None:
         return q.day_offset is not None or q.weekday is not None or q.day_of_month is not None
 
     # "tomorrow. actually no, monday morning": the later words win
-    m = re.search(r"\b(?:actually|i mean|no wait|wait no|sorry|matlab)\b(.+)$", t)
+    m = re.search(r"\b(?:actually|i mean|no wait|wait no|nahi ruko|sorry|matlab)\b(.+)$", t)
     if m:
         q = Parsed(lang=p.lang)
         _parse_schedule(m[1], q)
@@ -549,8 +566,8 @@ def resolve_date(today: date, p: Parsed) -> date | None:
 # ---- addresses --------------------------------------------------------------
 PIN_RE = re.compile(r"(?:pin\s*code|pincode|pin|पिनकोड|पिन|பின்கோடு|பின்)\s*[:\-]?\s*(\d{4,7})", re.I)
 LANDMARK_PATTERNS = [
-    re.compile(r"^(?:landmark|near|nr\.?|opposite|opp\.?|behind|next to|beside)\s*[:\-]?\s*(.+)$", re.I),
-    re.compile(r"^(.+?)\s+(?:ke paas|ke pass|ke saamne|के पास|के सामने|அருகில்|எதிரில்)$", re.I),
+    re.compile(r"^(?:it'?s |it is |right |just )*(?:landmark|near|nr\.?|opposite|opp\.?|behind|next to|beside)\s*[:\-]?\s*(.+)$", re.I),
+    re.compile(r"^(.+?)\s+(?:ke paas|ke pass|ke saa?mne|ke bagal(?: me| mein)?|ke (?:pi+|pe+)ch+h?e|pakkath?ula|pakkathil|kitta|के पास|के सामने|के बगल में|के पीछे|பின்புறம்|பின்னால்|பின்னாடி|எதிரே|அருகில்|பக்கத்தில்|பக்கத்துல|எதிரில்|எதிர்ல)$", re.I),
     re.compile(r"^(?:लैंडमार्क|அடையாளம்)\s*[:\-]?\s*(.+)$", re.I),
 ]
 CITIES = {"mumbai": "Mumbai", "bombay": "Mumbai", "navi mumbai": "Navi Mumbai", "thane": "Thane", "pune": "Pune", "nagpur": "Nagpur", "nashik": "Nashik",
@@ -567,12 +584,24 @@ FILLER_RE = re.compile(r"\b(?:address|is|my|new|correct|deliver|send|come|to|at|
 ADDR_START = re.compile(r"(flat|house|h\.?\s?no|plot|door|shop|room|apt|block|building|#|[a-z]-?\d|\d)", re.I)
 
 
+_WHEN = (r"(?:(?:please|pls|and|kindly)\s+)*(?:(?:deliver|come|bring|send|re-?deliver)\w*\s+(?:it\s+|there\s+)?)?(?:(?:on|by|in|at|the|this)\s+)*"
+         r"(?:day after tomorrow|today|tomorrow|(?:mon|tues|wednes|thurs|fri|satur)day|kal|parso|aaj)(?:[\s,]+(?:in the |ko |the )?(?:morning|afternoon|evening|night|subah|dopahar|shaam))?")
+TRAILING_DAY_RE = re.compile(rf"[\s.,;]+{_WHEN}(?:\s+(?:there|please|pls|only))*\W*$", re.I)
+
+
+def landmark_in(text: str) -> str | None:
+    return next((m[1].strip(" .।") for rx in LANDMARK_PATTERNS if (m := rx.match(text.strip(" .।")))), None)
+
+
 def could_be_address(text: str) -> bool:
     """We asked for the address; is this one, or something else entirely ("tell me a joke")?"""
     return not text.rstrip().endswith("?") and bool(re.search(r"\d", text) or "," in text or PLACE_RE.search(text) or _has(text.lower(), ADDRESS_HINT))
 
 
 def _parse_address(raw: str, p: Parsed) -> None:
+    raw = raw.translate(everyday._DIGITS)
+    if p.has_schedule:                                    # "..., 560038. Deliver tomorrow evening": the last part is not address
+        raw = TRAILING_DAY_RE.sub("", raw)
     if re.search(r"\d", raw):
         raw = re.sub(r"(?<=\w)[\s.,;]+(landmark|pin ?code|pin)\s*(?:is\b|[:\-])\s*", r", \1 ", raw, flags=re.I)
     # "Flat 4B Rose Apts Bandra 400 050 near KFC": no commas, pincode anywhere
@@ -581,14 +610,18 @@ def _parse_address(raw: str, p: Parsed) -> None:
         raw = f"{raw[:loose.start()].rstrip(' ,-')}, {loose[1]}{loose[2]}, {raw[loose.end():].lstrip(' ,-')}".strip(" ,") + ","
     if PLACE_RE.search(raw):
         raw = re.sub(r"(?<=[\w)])\s+(?=(?:near|opposite|opp\.?|behind|next to|beside)\s)", ", ", raw, flags=re.I)
+    raw = re.sub(r"\b(opp|nr|no|st|apt|blk|flr|rd)\.\s*(?=\w)", r"\1 ", raw, flags=re.I)     # "opp. St Mary" is one place, not two sentences
     t = raw.lower()
     pin = None
     m = PIN_RE.search(raw)
     if m:
         pin = m.group(1)
     has_hint = _has(t, ADDRESS_HINT) or "," in raw
-    chatty = p.has_schedule and not (pin or re.search(r"\d", raw) or PLACE_RE.search(raw) or _has(t, ADDRESS_HINT))
-    if chatty or not (has_hint and (pin or raw.count(",") >= 2)):      # "ok, fine, come tomorrow evening" is not an address
+    # "12/4 Anna Salai, 600020" is an address; "Sorry, 400021 hai" only corrects the pincode
+    bare = re.search(r"(?<!\d)[1-9]\d{5}(?!\d)", raw)
+    pin_there = pin or (bare and "," in raw and (PLACE_RE.search(raw) or re.search(r"\d", raw.replace(bare[0], ""))))
+    chatty = p.has_schedule and not (pin or PLACE_RE.search(raw) or _has(t, ADDRESS_HINT))
+    if chatty or not (has_hint and (pin_there or raw.count(",") >= 2)):      # "ok, fine, come tomorrow evening" is not an address
         if pin:
             p.pincode_only = pin
         return

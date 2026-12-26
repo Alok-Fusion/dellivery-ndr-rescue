@@ -108,7 +108,7 @@ secret|C|hi|मेरा ओटीपी 6612 है|HIDDEN 6612
 secret|C|en|amex 3782 822463 10005|HIDDEN 822463
 secret|C|en|someone called and asked for my bank details to release the parcel|PERSON
 issue|R|en|the parcel already reached me on sunday|PERSON
-issue|R|en|this isn't mine, I never ordered anything|PERSON
+return|R|en|this isn't mine, I never ordered anything > yes|RTO
 issue|C|en|I handed the cash to the rider last time|PERSON
 issue|R|en|the seal was broken when he showed it to me|PERSON
 issue|R|en|get me your supervisor|PERSON

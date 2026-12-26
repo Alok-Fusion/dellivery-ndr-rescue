@@ -40,6 +40,10 @@ Then open `/console`, click **+ Test NDR** and chat as the customer in the tab t
 
 [app/guard.py](app/guard.py) cleans every message before anything reads or stores it: 1,000 characters at most, no invisible characters, card numbers, CVVs and OTPs removed, no markup in addresses. Replies come only from templates and every write needs a confirmed plan, so prompt injection has nothing to act on. Threats, self-harm and emergencies go to a person with 112 and Tele MANAS (14416). STOP covers all of the customer's parcels and binds the desk too. A webhook is only a hint: the NDR is fetched from the TMS before anyone is messaged. A real sentence the bot can't read goes on the desk's list at once, and the bot keeps helping meanwhile. Attack cases are in [tests/test_guardrails.py](tests/test_guardrails.py). Wording the bot had never seen is in [tests/data/unseen_chats.txt](tests/data/unseen_chats.txt): it got 91 of 128, 79 of 104 and 33 of 40 right on the first run of each batch, before the misses were fixed.
 
+**A yes has to be a clear yes.** [app/everyday.py](app/everyday.py) refuses to book on "yes, but let me ask my wife", "ok, if the price drops" or "book mat karna"; the bot says there is no hurry, or asks again. It also reads indirect wording ("7 ke baad", "after breakfast", "just send me the link") and knows that in "travelling till Tuesday, Wednesday is good" the customer wants Wednesday.
+
+We checked this against test chats that other entrants in this contest have published in their public repos. The chats were only run locally; none are copied here. On 716 chats scored before we read them, the version before this work got 604 right with 21 wrong TMS writes, and the new rules got 628 with 16 on their first run. After fixing what that showed, the same chats score higher, but they are no longer unseen. New wording will still be missed; a miss normally means the bot asks again.
+
 ## Tests and eval
 ```powershell
 python -m pytest -q
