@@ -56,6 +56,7 @@ The TMS sometimes saves a write and then loses the response.
 - The write goes into the `outbox` table before it is sent.
 - 5xx, timeouts and 429 are retried with exponential backoff and jitter, honouring `Retry-After`. Business errors (4xx) are not retried.
 - If every retry fails, the app reads the shipment back. If the change is there, the write counts as done.
+- When a write is tried again later, the answer must show the wanted slot or address. If the key returned an older booking, the case goes to the desk instead of telling the customer something untrue.
 - The bot writes each action once per NDR. A later change goes to the desk, which can replace it under a new key.
 
 The rate limiter allows 30 requests a minute per key. Background polling may use two thirds of that, so a customer's confirmation does not wait behind it.

@@ -1,6 +1,7 @@
 """Conversation tests, mostly with phrasings that are NOT in the 300 samples."""
 import asyncio
 
+import httpx
 import pytest
 
 from app import db
@@ -206,3 +207,32 @@ def test_bot_never_confirms_a_change_it_did_not_write(env):
     out = asyncio.run(agent.on_customer(cid, "yes"))
     assert "team" in out[0] and db.get_conversation(cid)["status"] == "needs_ops"
     assert _slot(tms, n) == ("2026-12-22", "evening")
+
+
+def test_stale_booking_after_an_outage_is_not_confirmed_as_the_new_slot(env):
+    """The TMS saved Tuesday, but every reply was lost and the desk handed the chat back. The key then returns
+    the Tuesday booking, so the bot must not tell the customer that Wednesday is booked."""
+    agent, tms = env
+    n = ndr(60)
+    cid, _ = chat(agent, tms, n, ["tomorrow evening"])
+    real, saved = agent._transport, []
+
+    def outage(req):
+        if req.method == "POST" and not saved:
+            saved.append(tms.handle(req))
+        raise httpx.ReadTimeout("lost", request=req)
+
+    agent._clients.clear()
+    agent._transport = httpx.MockTransport(outage)
+    asyncio.run(agent.on_customer(cid, "yes"))
+    assert db.get_conversation(cid)["status"] == "needs_ops"
+    agent._clients.clear()
+    agent._transport = real
+    for _ in range(2):                                  # still true if the desk hands it back a second time
+        agent.release(cid)
+        asyncio.run(agent.on_customer(cid, "wednesday morning"))
+        said = asyncio.run(agent.on_customer(cid, "yes"))
+        conv = db.get_conversation(cid)
+        assert (conv["status"], conv["close_reason"]) == ("needs_ops", "write_failed:NOT_APPLIED")
+        assert "person" in said[0] and "Done" not in said[0]
+    assert len(tms.writes_for(n["awb"], "reattempt")) == 1

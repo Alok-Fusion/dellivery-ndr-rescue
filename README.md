@@ -87,7 +87,7 @@ This project was built with Claude Code (Claude Opus 5.5 and 5.6), working from 
 
 | Area | What the AI did | How it was checked |
 |---|---|---|
-| Code, tests and docs | Wrote the code, the tests and these documents | 599 automated tests, the 300 sample conversations, and chats played on the live link |
+| Code, tests and docs | Wrote the code, the tests and these documents | 600 automated tests, the 300 sample conversations, and chats played on the live link |
 | Past-slot bug | Fixed it and added tests | I found it by using the chat at 9 PM: the bot offered delivery "today by 4 PM" |
 | Interface | Redesigned the console and chat | I rejected the first look and asked for new versions |
 | Customer wording | Wrote new test chats, then fixed the misses | First-run scores were recorded before fixing (see Guardrails) |

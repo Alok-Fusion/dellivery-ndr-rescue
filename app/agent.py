@@ -575,7 +575,7 @@ class Agent:
                 db.outbox_put(key, status="failed", error=f"{e.status} {e.code}")
                 db.add_event(awb, conv["id"], "TMS_WRITE_FAILED", {"action": action, "error": e.code})
                 raise WriteFailed(e.code) from e
-        if desk and not _applied(action, payload, resp):
+        if (desk or prev) and not _applied(action, payload, resp):      # an earlier try got through: the key returned that booking
             db.outbox_put(key, status="failed", error="NOT_APPLIED")
             db.add_event(awb, conv["id"], "TMS_WRITE_FAILED", {"action": action, "error": "NOT_APPLIED"})
             raise WriteFailed("NOT_APPLIED")
